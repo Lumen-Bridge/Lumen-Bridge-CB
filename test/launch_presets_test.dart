@@ -39,6 +39,28 @@ void main() {
     expect(restored.defaultLaunchPresetId, 'fast');
   });
 
+  test('physical batch size and parallel predictions survive a roundtrip', () {
+    const custom = LaunchSettings(
+      physicalBatchSize: 1024,
+      maxConcurrentPredictions: 8,
+    );
+    expect(LaunchSettings.fromJson(custom.toJson()), custom);
+
+    // "Авто" must stay null instead of falling back to the defaults.
+    const auto = LaunchSettings(
+      physicalBatchSize: null,
+      maxConcurrentPredictions: null,
+    );
+    expect(LaunchSettings.fromJson(auto.toJson()), auto);
+
+    final old = custom.toJson()
+      ..remove('physicalBatchSize')
+      ..remove('maxConcurrentPredictions');
+    final restored = LaunchSettings.fromJson(old);
+    expect(restored.physicalBatchSize, 512);
+    expect(restored.maxConcurrentPredictions, 4);
+  });
+
   test('old files without presets load with an empty list', () {
     final json = AppData().toJson()
       ..remove('launchPresets')
@@ -101,6 +123,61 @@ void main() {
 
     expect(state.data.defaultLaunchPresetId, isEmpty);
     expect(state.data.defaultLaunch, _quality);
+  });
+
+  testWidgets('launch sheet edits batch and parallel settings', (tester) async {
+    tester.view.physicalSize = const Size(1280, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final state = AppState();
+    addTearDown(state.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>.value(
+        value: state,
+        child: MaterialApp(
+          theme: buildTheme(Brightness.dark),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => showModelSettings(context, defaults: true),
+                  child: const Text('открыть'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('открыть'));
+    await tester.pumpAndSettle();
+
+    expect(state.data.defaultLaunch.physicalBatchSize, 512);
+    expect(state.data.defaultLaunch.maxConcurrentPredictions, 4);
+
+    final physical = find.byKey(const ValueKey('physical-batch-1024'));
+    await tester.ensureVisible(physical);
+    await tester.tap(physical);
+    await tester.pumpAndSettle();
+
+    final parallel = find.byKey(const ValueKey('parallel-2'));
+    await tester.ensureVisible(parallel);
+    await tester.tap(parallel);
+    await tester.pumpAndSettle();
+
+    expect(state.data.defaultLaunch.physicalBatchSize, 1024);
+    expect(state.data.defaultLaunch.maxConcurrentPredictions, 2);
+
+    final auto = find.byKey(const ValueKey('physical-batch-null'));
+    await tester.ensureVisible(auto);
+    await tester.tap(auto);
+    await tester.pumpAndSettle();
+
+    expect(state.data.defaultLaunch.physicalBatchSize, isNull);
   });
 
   testWidgets('a preset can be created from the default launch sheet', (

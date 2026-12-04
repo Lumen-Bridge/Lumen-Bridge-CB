@@ -398,20 +398,24 @@ class LmClient {
 
   /// Loads a model with explicit launch configuration.
   ///
-  /// GPU offload ratio is sent as `gpu: {ratio}` (the shape used by the LM
-  /// Studio SDK). The v1 REST API does not document this field yet, so a 400
-  /// triggers a retry without it and a warning with the `lms load` command.
+  /// `physical_batch_size` and `parallel` need LM Studio 0.4.15 / 0.4.0 or
+  /// newer. GPU offload ratio is sent as `gpu: {ratio}` (the shape used by the
+  /// LM Studio SDK). If the server rejects an advanced field with 400/422, the
+  /// request is retried without it and the result warns which settings were
+  /// not applied.
   Future<ModelLoadResult> loadModel(
     ServerConfig server,
     String model, {
     int? contextLength,
     int? evalBatchSize,
+    int? physicalBatchSize,
+    int? maxConcurrentPredictions,
     bool? flashAttention,
     bool? offloadKvCache,
     double? gpuRatio,
   }) async {
     _ensureBaseSafe(server);
-    final body = <String, dynamic>{
+    final base = <String, dynamic>{
       'model': model,
       if (contextLength != null && contextLength > 0)
         'context_length': contextLength,
@@ -421,46 +425,88 @@ class LmClient {
       'offload_kv_cache_to_gpu': ?offloadKvCache,
     };
 
-    if (gpuRatio == null) {
-      final response = await _postLoad(server, body);
-      _ensureLoadOk(response);
-      return const ModelLoadResult();
-    }
-
-    final ratio = gpuRatio < 0
+    final ratio = gpuRatio == null
+        ? null
+        : gpuRatio < 0
         ? 0.0
         : gpuRatio > 1
         ? 1.0
         : gpuRatio;
-    final gpuBody = <String, dynamic>{
-      ...body,
-      'gpu': {'ratio': ratio},
-      'echo_load_config': true,
+    final optional = <String, dynamic>{
+      if (ratio != null) 'gpu': {'ratio': ratio},
+      if (physicalBatchSize != null && physicalBatchSize > 0)
+        'physical_batch_size': physicalBatchSize,
+      if (maxConcurrentPredictions != null && maxConcurrentPredictions > 0)
+        'parallel': maxConcurrentPredictions,
     };
 
-    var response = await _postLoad(server, gpuBody);
-    if (response.statusCode == 400 || response.statusCode == 422) {
-      // LM Studio 0.4 REST API rejects the SDK-only `gpu` field.
-      response = await _postLoad(server, {...body, 'echo_load_config': true});
-      _ensureLoadOk(response);
-      return ModelLoadResult(
-        gpuConfirmed: false,
-        warning:
-            'LM Studio не принимает передачу на GPU через REST API, '
-            'поэтому модель загружена с настройками сервера. '
-            'Задайте оффлоад вручную на Ubuntu:',
-        command: gpuCommand(model, ratio),
+    // Drop the least-supported field first: REST has no documented `gpu`,
+    // physical batch size appeared in 0.4.15, `parallel` in 0.4.
+    const dropOrder = ['gpu', 'physical_batch_size', 'parallel'];
+    final dropped = <String>[];
+    late http.Response response;
+    while (true) {
+      response = await _postLoad(server, {
+        ...base,
+        ...optional,
+        if (optional.containsKey('gpu')) 'echo_load_config': true,
+      });
+      if (response.statusCode != 400 && response.statusCode != 422) break;
+      String? next;
+      for (final key in dropOrder) {
+        if (optional.containsKey(key)) {
+          next = key;
+          break;
+        }
+      }
+      if (next == null) break;
+      optional.remove(next);
+      dropped.add(next);
+    }
+    _ensureLoadOk(response);
+
+    bool? gpuConfirmed;
+    if (ratio != null) {
+      gpuConfirmed = dropped.contains('gpu')
+          ? false
+          : _gpuEchoed(response.body);
+    }
+
+    final warnings = <String>[];
+    if (dropped.contains('gpu')) {
+      warnings.add(
+        'LM Studio не принимает передачу на GPU через REST API, '
+        'поэтому модель загружена с настройками сервера. '
+        'Задайте оффлоад вручную на Ubuntu:',
+      );
+    }
+    final rejected = [
+      if (dropped.contains('physical_batch_size')) 'physical batch size',
+      if (dropped.contains('parallel')) 'max concurrent predictions',
+    ];
+    if (rejected.isNotEmpty) {
+      final hints = <String>[
+        if (dropped.contains('physical_batch_size'))
+          'physical batch size — LM Studio 0.4.15+',
+        if (dropped.contains('parallel'))
+          'max concurrent predictions — LM Studio 0.4.0+',
+      ];
+      warnings.add(
+        'LM Studio не приняла ${rejected.join(' и ')} — эти параметры '
+        'не применены (${hints.join(', ')}).',
+      );
+    }
+    if (ratio != null && gpuConfirmed == false && !dropped.contains('gpu')) {
+      warnings.add(
+        'Сервер принял запрос, но не подтвердил передачу на GPU '
+        'в ответе. Проверьте настройки модели в LM Studio.',
       );
     }
 
-    _ensureLoadOk(response);
-    final confirmed = _gpuEchoed(response.body);
     return ModelLoadResult(
-      gpuConfirmed: confirmed,
-      warning: confirmed
-          ? null
-          : 'Сервер принял запрос, но не подтвердил передачу на GPU '
-                'в ответе. Проверьте настройки модели в LM Studio.',
+      gpuConfirmed: gpuConfirmed,
+      warning: warnings.isEmpty ? null : warnings.join('\n\n'),
+      command: dropped.contains('gpu') ? gpuCommand(model, ratio!) : null,
     );
   }
 

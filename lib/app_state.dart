@@ -1317,6 +1317,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
           chat.model,
           contextLength: previous.contextLength,
           evalBatchSize: previous.evalBatchSize,
+          physicalBatchSize: previous.physicalBatchSize,
+          maxConcurrentPredictions: previous.parallel,
           flashAttention: previous.flashAttention,
           offloadKvCache: previous.offloadKvCache,
         );
@@ -1332,7 +1334,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       launch.gpuRatio != null ||
       launch.flashAttention != null ||
       launch.offloadKvCache != null ||
-      launch.evalBatchSize != null;
+      launch.evalBatchSize != null ||
+      launch.physicalBatchSize != null ||
+      launch.maxConcurrentPredictions != null;
 
   /// Unloads existing instances through REST, falling back to `lms unload`
   /// when the bridge is configured and the REST call fails.
@@ -1414,6 +1418,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         chat.model,
         contextLength: chat.launch.contextLength,
         evalBatchSize: chat.launch.evalBatchSize,
+        physicalBatchSize: chat.launch.physicalBatchSize,
+        maxConcurrentPredictions: chat.launch.maxConcurrentPredictions,
         flashAttention: chat.launch.flashAttention,
         offloadKvCache: chat.launch.offloadKvCache,
         gpuRatio: chat.launch.gpuRatio,
@@ -1505,6 +1511,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
           chat.model,
           contextLength: chat.launch.contextLength,
           evalBatchSize: chat.launch.evalBatchSize,
+          physicalBatchSize: chat.launch.physicalBatchSize,
+          maxConcurrentPredictions: chat.launch.maxConcurrentPredictions,
           flashAttention: chat.launch.flashAttention,
           offloadKvCache: chat.launch.offloadKvCache,
           gpuRatio: chat.launch.gpuRatio,

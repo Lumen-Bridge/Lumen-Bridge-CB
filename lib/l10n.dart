@@ -775,6 +775,19 @@ class L10n {
     'Flash Attention': 'Flash Attention',
     'KV-кэш на GPU': 'KV cache on GPU',
     'Eval batch size': 'Eval batch size',
+    'Physical batch size': 'Physical batch size',
+    'Max concurrent predictions': 'Max concurrent predictions',
+    'По умолчанию 512. Сколько токенов промпта обрабатывается за '
+            'один физический шаг; сервер ограничивает значение сверху '
+            'eval batch size. Меньше — ниже пиковая память.':
+        'Default 512. Prompt tokens processed in one physical step; the '
+        'server clamps it to the eval batch size. Lower values reduce peak '
+        'memory.',
+    'По умолчанию 4. Несколько запросов обрабатываются '
+            'одновременно (непрерывный батчинг): выше пропускная '
+            'способность, но больше памяти под KV-кэш.':
+        'Default 4. Several requests run at once (continuous batching): '
+        'higher throughput, but more KV-cache memory.',
     'до': 'up to',
     'Не удалось подготовить модель': 'Could not prepare the model',
     'Не удалось загрузить через мостик': 'Could not load through the bridge',

@@ -743,6 +743,7 @@ class LoadedInstance {
     this.flashAttention,
     this.offloadKvCache,
     this.evalBatchSize,
+    this.physicalBatchSize,
     this.parallel,
   });
 
@@ -751,6 +752,7 @@ class LoadedInstance {
   final bool? flashAttention;
   final bool? offloadKvCache;
   final int? evalBatchSize;
+  final int? physicalBatchSize;
   final int? parallel;
 
   factory LoadedInstance.fromJson(Map<String, dynamic> json) {
@@ -763,6 +765,7 @@ class LoadedInstance {
       flashAttention: config['flash_attention'] as bool?,
       offloadKvCache: config['offload_kv_cache_to_gpu'] as bool?,
       evalBatchSize: (config['eval_batch_size'] as num?)?.toInt(),
+      physicalBatchSize: (config['physical_batch_size'] as num?)?.toInt(),
       parallel: (config['parallel'] as num?)?.toInt(),
     );
   }
@@ -835,6 +838,8 @@ class LaunchSettings {
     this.flashAttention,
     this.offloadKvCache,
     this.evalBatchSize,
+    this.physicalBatchSize = 512,
+    this.maxConcurrentPredictions = 4,
     this.gpuRatio,
   });
 
@@ -852,6 +857,15 @@ class LaunchSettings {
   final bool? offloadKvCache;
   final int? evalBatchSize;
 
+  /// Сколько токенов промпта LM Studio обрабатывает за один физический шаг
+  /// llama.cpp. По умолчанию 512; сервер ограничивает значение сверху
+  /// [evalBatchSize]. null — «Авто»: параметр не отправляется.
+  final int? physicalBatchSize;
+
+  /// Максимум одновременных предсказаний (непрерывный батчинг). По умолчанию
+  /// LM Studio использует 4. null — «Авто»: параметр не отправляется.
+  final int? maxConcurrentPredictions;
+
   /// Доля модели, выгружаемая в видеопамять: 0.0 — только CPU,
   /// 1.0 — максимум. null — настройка LM Studio.
   final double? gpuRatio;
@@ -867,6 +881,8 @@ class LaunchSettings {
     Object? flashAttention = _unset,
     Object? offloadKvCache = _unset,
     Object? evalBatchSize = _unset,
+    Object? physicalBatchSize = _unset,
+    Object? maxConcurrentPredictions = _unset,
     Object? gpuRatio = _unset,
   }) => LaunchSettings(
     contextLength: identical(contextLength, _unset)
@@ -885,6 +901,12 @@ class LaunchSettings {
     evalBatchSize: identical(evalBatchSize, _unset)
         ? this.evalBatchSize
         : evalBatchSize as int?,
+    physicalBatchSize: identical(physicalBatchSize, _unset)
+        ? this.physicalBatchSize
+        : physicalBatchSize as int?,
+    maxConcurrentPredictions: identical(maxConcurrentPredictions, _unset)
+        ? this.maxConcurrentPredictions
+        : maxConcurrentPredictions as int?,
     gpuRatio: identical(gpuRatio, _unset) ? this.gpuRatio : gpuRatio as double?,
   );
 
@@ -895,6 +917,8 @@ class LaunchSettings {
     if (flashAttention != null) 'flashAttention': flashAttention,
     if (offloadKvCache != null) 'offloadKvCache': offloadKvCache,
     if (evalBatchSize != null) 'evalBatchSize': evalBatchSize,
+    'physicalBatchSize': physicalBatchSize,
+    'maxConcurrentPredictions': maxConcurrentPredictions,
     if (gpuRatio != null) 'gpuRatio': gpuRatio,
   };
 
@@ -905,6 +929,12 @@ class LaunchSettings {
     flashAttention: json['flashAttention'] as bool?,
     offloadKvCache: json['offloadKvCache'] as bool?,
     evalBatchSize: (json['evalBatchSize'] as num?)?.toInt(),
+    physicalBatchSize: json.containsKey('physicalBatchSize')
+        ? (json['physicalBatchSize'] as num?)?.toInt()
+        : 512,
+    maxConcurrentPredictions: json.containsKey('maxConcurrentPredictions')
+        ? (json['maxConcurrentPredictions'] as num?)?.toInt()
+        : 4,
     gpuRatio: (json['gpuRatio'] as num?)?.toDouble(),
   );
 
@@ -918,6 +948,8 @@ class LaunchSettings {
           flashAttention == other.flashAttention &&
           offloadKvCache == other.offloadKvCache &&
           evalBatchSize == other.evalBatchSize &&
+          physicalBatchSize == other.physicalBatchSize &&
+          maxConcurrentPredictions == other.maxConcurrentPredictions &&
           gpuRatio == other.gpuRatio;
 
   @override
@@ -928,6 +960,8 @@ class LaunchSettings {
     flashAttention,
     offloadKvCache,
     evalBatchSize,
+    physicalBatchSize,
+    maxConcurrentPredictions,
     gpuRatio,
   );
 }

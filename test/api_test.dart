@@ -20,6 +20,8 @@ void main() {
   String? chatJobId;
   bool receivedBridgeCancel = false;
   bool rejectGpu = false;
+  bool rejectPhysicalBatch = false;
+  bool rejectParallel = false;
   bool rejectStreamOptions = false;
   bool rejectOtherBadRequest = false;
   bool hangStream = false;
@@ -39,6 +41,8 @@ void main() {
     chatJobId = 'job-test';
     receivedBridgeCancel = false;
     rejectGpu = false;
+    rejectPhysicalBatch = false;
+    rejectParallel = false;
     rejectStreamOptions = false;
     rejectOtherBadRequest = false;
     hangStream = false;
@@ -108,6 +112,24 @@ void main() {
             request.response.headers.contentType = ContentType.json;
             request.response.write(
               '{"error":{"message":"Unknown field: gpu"}}',
+            );
+            await request.response.close();
+            return;
+          }
+          if (rejectPhysicalBatch && decoded['physical_batch_size'] != null) {
+            request.response.statusCode = 400;
+            request.response.headers.contentType = ContentType.json;
+            request.response.write(
+              '{"error":{"message":"Unknown field: physical_batch_size"}}',
+            );
+            await request.response.close();
+            return;
+          }
+          if (rejectParallel && decoded['parallel'] != null) {
+            request.response.statusCode = 400;
+            request.response.headers.contentType = ContentType.json;
+            request.response.write(
+              '{"error":{"message":"Unknown field: parallel"}}',
             );
             await request.response.close();
             return;
@@ -415,6 +437,8 @@ void main() {
       'qwen3-8b',
       contextLength: 8192,
       evalBatchSize: 512,
+      physicalBatchSize: 512,
+      maxConcurrentPredictions: 4,
       flashAttention: true,
       offloadKvCache: false,
     );
@@ -423,9 +447,54 @@ void main() {
     expect(body['model'], 'qwen3-8b');
     expect(body['context_length'], 8192);
     expect(body['eval_batch_size'], 512);
+    expect(body['physical_batch_size'], 512);
+    expect(body['parallel'], 4);
     expect(body['flash_attention'], true);
     expect(body['offload_kv_cache_to_gpu'], false);
   });
+
+  test(
+    'loadModel drops physical batch size when the server rejects it',
+    () async {
+      rejectPhysicalBatch = true;
+      final client = LmClient();
+      addTearDown(client.close);
+      final result = await client.loadModel(
+        config,
+        'qwen3-8b',
+        physicalBatchSize: 512,
+        maxConcurrentPredictions: 4,
+      );
+
+      // The retry keeps max concurrent predictions, which older servers accept.
+      final body = jsonDecode(receivedLoadBody!) as Map<String, dynamic>;
+      expect(body.containsKey('physical_batch_size'), isFalse);
+      expect(body['parallel'], 4);
+      expect(result.warning, contains('physical batch size'));
+      expect(result.warning, isNot(contains('max concurrent predictions')));
+      expect(result.gpuConfirmed, isNull);
+    },
+  );
+
+  test(
+    'loadModel reports both advanced fields when they are rejected',
+    () async {
+      rejectParallel = true;
+      final client = LmClient();
+      addTearDown(client.close);
+      final result = await client.loadModel(
+        config,
+        'qwen3-8b',
+        physicalBatchSize: 512,
+        maxConcurrentPredictions: 4,
+      );
+
+      final body = jsonDecode(receivedLoadBody!) as Map<String, dynamic>;
+      expect(body.keys, ['model']);
+      expect(result.warning, contains('physical batch size'));
+      expect(result.warning, contains('max concurrent predictions'));
+    },
+  );
 
   test('loadModel omits automatic values', () async {
     final client = LmClient();

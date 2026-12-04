@@ -8,7 +8,8 @@ import '../l10n_text.dart';
 import '../models.dart';
 
 /// Bottom sheet with model launch options: context window, on-demand loading,
-/// idle TTL, Flash Attention, KV-cache offload and eval batch size.
+/// idle TTL, Flash Attention, KV-cache offload, eval and physical batch size,
+/// and max concurrent predictions.
 ///
 /// With [defaults] enabled the sheet edits the app-wide defaults instead of the
 /// active chat.
@@ -51,6 +52,10 @@ class _ModelSettingsSheetState extends State<_ModelSettingsSheet> {
   static const _ttlPresets = [null, 300, 900, 1800, 3600, 7200, 28800, 86400];
 
   static const _batchPresets = [null, 128, 256, 512, 1024, 2048];
+
+  static const _physicalBatchPresets = [null, 128, 256, 512, 1024, 2048];
+
+  static const _parallelPresets = [null, 1, 2, 3, 4, 6, 8, 16];
 
   late LaunchSettings _launch;
   bool _busy = false;
@@ -319,6 +324,13 @@ class _ModelSettingsSheetState extends State<_ModelSettingsSheet> {
         ],
       ),
     );
+  }
+
+  /// Adds the current value when it came from an imported preset, so the chip
+  /// row still shows the selection.
+  List<int?> _withCurrent(List<int?> presets, int? current) {
+    if (current == null || presets.contains(current)) return presets;
+    return [...presets, current];
   }
 
   List<int> get _contextOptions {
@@ -646,8 +658,9 @@ class _ModelSettingsSheetState extends State<_ModelSettingsSheet> {
               bridge
                   ? 'Загрузка идёт через мостик на Ubuntu: 100% → --gpu max, '
                         'CPU → --gpu off, промежуточные значения — доля слоёв. '
-                        'Контекст и TTL тоже передаются. Flash Attention и '
-                        'KV-кэш мостик не меняет — они задаются в LM Studio.'
+                        'Контекст и TTL тоже передаются. Flash Attention, '
+                        'KV-кэш, batch size и число параллельных предсказаний '
+                        'мостик не меняет — они задаются в LM Studio.'
                   : 'Сколько модели выгрузить в видеопамять: CPU — только '
                         'процессор, 100% — максимум слоёв. «Авто» — значение из '
                         'LM Studio. REST-API 0.4 может не принимать этот '
@@ -724,6 +737,79 @@ class _ModelSettingsSheetState extends State<_ModelSettingsSheet> {
                         _update(_launch.copyWith(evalBatchSize: size)),
                   ),
               ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Physical batch size',
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w500,
+                color: scheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final size in _withCurrent(
+                  _physicalBatchPresets,
+                  _launch.physicalBatchSize,
+                ))
+                  ChoiceChip(
+                    key: ValueKey('physical-batch-$size'),
+                    label: Text(size == null ? 'Авто' : formatNumber(size)),
+                    selected: _launch.physicalBatchSize == size,
+                    onSelected: (_) =>
+                        _update(_launch.copyWith(physicalBatchSize: size)),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              L10n.t(
+                'По умолчанию 512. Сколько токенов промпта обрабатывается за '
+                'один физический шаг; сервер ограничивает значение сверху '
+                'eval batch size. Меньше — ниже пиковая память.',
+              ),
+              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Max concurrent predictions',
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w500,
+                color: scheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final count in _withCurrent(
+                  _parallelPresets,
+                  _launch.maxConcurrentPredictions,
+                ))
+                  ChoiceChip(
+                    key: ValueKey('parallel-$count'),
+                    label: Text(count == null ? 'Авто' : count.toString()),
+                    selected: _launch.maxConcurrentPredictions == count,
+                    onSelected: (_) => _update(
+                      _launch.copyWith(maxConcurrentPredictions: count),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              L10n.t(
+                'По умолчанию 4. Несколько запросов обрабатываются '
+                'одновременно (непрерывный батчинг): выше пропускная '
+                'способность, но больше памяти под KV-кэш.',
+              ),
+              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
             ),
             if (_error != null)
               Container(
