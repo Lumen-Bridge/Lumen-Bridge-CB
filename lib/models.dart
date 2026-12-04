@@ -344,6 +344,8 @@ int estimateTokens(String text) {
   return (length / 3.5).ceil();
 }
 
+enum ServerConnectionMode { local, relay, mixed }
+
 class ServerConfig {
   ServerConfig({
     required this.id,
@@ -362,6 +364,8 @@ class ServerConfig {
     this.relayToken = '',
     this.relayE2e = false,
     this.relayPublicKey = '',
+    this.relayAccountId = '',
+    this.connectionMode = ServerConnectionMode.mixed,
   });
 
   final String id;
@@ -394,6 +398,28 @@ class ServerConfig {
 
   /// Pinned X25519 public key of the agent, in base64 or hex.
   String relayPublicKey;
+
+  /// Relay account that issued [relayToken]. Empty for legacy manual tokens.
+  String relayAccountId;
+
+  /// How the app reaches the server: LAN only, relay only, or LAN with
+  /// automatic relay fallback.
+  ServerConnectionMode connectionMode;
+
+  /// Runtime choice inside [ServerConnectionMode.mixed]. Never persisted: the
+  /// app re-probes the network after launch. `null` means "not probed yet" and
+  /// keeps the historical relay-first behaviour until the first check.
+  bool? relayActive;
+
+  /// True when the relay is configured well enough to be used.
+  bool get relayConfigured => hasRelay && relayDevice.trim().isNotEmpty;
+
+  /// True when the current request must go through the relay.
+  bool get usesRelay => switch (connectionMode) {
+    ServerConnectionMode.local => false,
+    ServerConnectionMode.relay => relayConfigured,
+    ServerConnectionMode.mixed => relayConfigured && (relayActive ?? true),
+  };
 
   /// Send chat requests through the bridge so the answer is generated on the
   /// server and survives the app being backgrounded or killed.
@@ -443,9 +469,10 @@ class ServerConfig {
   /// the relay and the plugin protect different services.
   String get effectiveRelayToken => relayToken.trim();
 
-  /// Headers that authenticate the request at the relay.
+  /// Headers that authenticate the request at the relay. They are only sent
+  /// while the relay transport is active, never to a LAN address.
   Map<String, String> get relayHeaders {
-    if (!hasRelay) return const {};
+    if (!usesRelay) return const {};
     final token = effectiveRelayToken;
     if (token.isEmpty) return const {};
     return {'X-Relay-Token': token};
@@ -453,11 +480,10 @@ class ServerConfig {
 
   /// True when the relay transport must be wrapped in E2E encryption.
   bool get hasRelayE2e =>
-      hasRelay && relayE2e && relayPublicKey.trim().isNotEmpty;
+      usesRelay && relayE2e && relayPublicKey.trim().isNotEmpty;
 
-  /// Accepts `192.168.1.5:1234`, `http://host:1234/` or `http://host:1234/v1`.
-  String get normalizedBase {
-    if (hasRelay) return relayBase;
+  /// Local base address without a trailing slash, ignoring the relay.
+  String get lanBase {
     var value = baseUrl.trim();
     if (value.isEmpty) return value;
     if (!value.contains('://')) value = 'http://$value';
@@ -470,9 +496,11 @@ class ServerConfig {
     return value;
   }
 
-  /// Accepts `192.168.1.5:1235` or `http://host:1235/`.
-  String get normalizedBridge {
-    if (hasRelay) return relayBase;
+  /// Base address used by the current transport.
+  String get normalizedBase => usesRelay ? relayBase : lanBase;
+
+  /// Local bridge address without a trailing slash, ignoring the relay.
+  String get lanBridge {
     var value = bridgeUrl.trim();
     if (value.isEmpty) return value;
     if (!value.contains('://')) value = 'http://$value';
@@ -481,6 +509,9 @@ class ServerConfig {
     }
     return value;
   }
+
+  /// Bridge address used by the current transport.
+  String get normalizedBridge => usesRelay ? relayBase : lanBridge;
 
   /// Token for the bridge. The plugin token is the single source of truth now;
   /// the old bridge-token field is kept only for profiles that still carry it.
@@ -518,7 +549,7 @@ class ServerConfig {
 
   /// Configured plugin address, or the one derived from [baseUrl].
   String get effectivePluginUrl {
-    if (hasRelay) return relayBase;
+    if (usesRelay) return relayBase;
     final configured = normalizedPlugin;
     return configured.isNotEmpty ? configured : pluginUrlForBase(baseUrl);
   }
@@ -530,8 +561,7 @@ class ServerConfig {
   /// Error for the plugin address only. Diagnostics must not send the plugin
   /// token over cleartext to a public host.
   String? get pluginSecurityError {
-    final relay = relaySecurityError;
-    if (relay != null) return relay;
+    if (usesRelay) return relaySecurityError;
     return _securityErrorFor(effectivePluginUrl);
   }
 
@@ -623,17 +653,21 @@ class ServerConfig {
     return null;
   }
 
+  /// Error for the local API address, independent of the relay.
+  String? get lanSecurityError => _securityErrorFor(lanBase);
+
+  /// Error for the local bridge address, independent of the relay.
+  String? get lanBridgeSecurityError => _securityErrorFor(lanBridge);
+
   /// Error for the API address only.
   String? get baseSecurityError {
-    final relay = relaySecurityError;
-    if (relay != null) return relay;
+    if (usesRelay) return relaySecurityError;
     return _securityErrorFor(normalizedBase);
   }
 
   /// Error for the bridge address only.
   String? get bridgeSecurityError {
-    final relay = relaySecurityError;
-    if (relay != null) return relay;
+    if (usesRelay) return relaySecurityError;
     return _securityErrorFor(normalizedBridge);
   }
 
@@ -694,27 +728,43 @@ class ServerConfig {
     if (relayE2e) 'relayE2e': true,
     if (relayPublicKey.trim().isNotEmpty)
       'relayPublicKey': relayPublicKey.trim(),
+    if (relayAccountId.trim().isNotEmpty)
+      'relayAccountId': relayAccountId.trim(),
+    'connectionMode': connectionMode.name,
   };
 
-  factory ServerConfig.fromJson(Map<String, dynamic> json) => ServerConfig(
-    id: json['id'] as String? ?? newId(),
-    name: json['name'] as String? ?? 'LM Studio',
-    baseUrl: json['baseUrl'] as String? ?? '',
-    apiKey: json['apiKey'] as String? ?? '',
-    bridgeUrl: json['bridgeUrl'] as String? ?? '',
-    bridgeToken: json['bridgeToken'] as String? ?? '',
-    chatViaBridge: json['chatViaBridge'] as bool? ?? true,
-    mcpEnabled: json['mcpEnabled'] as bool? ?? false,
-    mcpIntegrationId:
-        json['mcpIntegrationId'] as String? ?? defaultMcpIntegrationId,
-    pluginUrl: json['pluginUrl'] as String? ?? '',
-    pluginToken: json['pluginToken'] as String? ?? '',
-    relayUrl: json['relayUrl'] as String? ?? '',
-    relayDevice: json['relayDevice'] as String? ?? '',
-    relayToken: json['relayToken'] as String? ?? '',
-    relayE2e: json['relayE2e'] as bool? ?? false,
-    relayPublicKey: json['relayPublicKey'] as String? ?? '',
-  );
+  factory ServerConfig.fromJson(Map<String, dynamic> json) {
+    final relayUrl = json['relayUrl'] as String? ?? '';
+    final relayDevice = json['relayDevice'] as String? ?? '';
+    final modeName = json['connectionMode'] as String?;
+    final mode = ServerConnectionMode.values.firstWhere(
+      (value) => value.name == modeName,
+      orElse: () => relayUrl.trim().isNotEmpty || relayDevice.trim().isNotEmpty
+          ? ServerConnectionMode.mixed
+          : ServerConnectionMode.local,
+    );
+    return ServerConfig(
+      id: json['id'] as String? ?? newId(),
+      name: json['name'] as String? ?? 'LM Studio',
+      baseUrl: json['baseUrl'] as String? ?? '',
+      apiKey: json['apiKey'] as String? ?? '',
+      bridgeUrl: json['bridgeUrl'] as String? ?? '',
+      bridgeToken: json['bridgeToken'] as String? ?? '',
+      chatViaBridge: json['chatViaBridge'] as bool? ?? true,
+      mcpEnabled: json['mcpEnabled'] as bool? ?? false,
+      mcpIntegrationId:
+          json['mcpIntegrationId'] as String? ?? defaultMcpIntegrationId,
+      pluginUrl: json['pluginUrl'] as String? ?? '',
+      pluginToken: json['pluginToken'] as String? ?? '',
+      relayUrl: relayUrl,
+      relayDevice: relayDevice,
+      relayToken: json['relayToken'] as String? ?? '',
+      relayE2e: json['relayE2e'] as bool? ?? false,
+      relayPublicKey: json['relayPublicKey'] as String? ?? '',
+      relayAccountId: json['relayAccountId'] as String? ?? '',
+      connectionMode: mode,
+    );
+  }
 
   ServerConfig clone() => ServerConfig(
     id: id,
@@ -733,6 +783,66 @@ class ServerConfig {
     relayToken: relayToken,
     relayE2e: relayE2e,
     relayPublicKey: relayPublicKey,
+    relayAccountId: relayAccountId,
+    connectionMode: connectionMode,
+  );
+}
+
+/// A relay account saved on this device. The refresh token lives in the
+/// platform keystore, not in this object or in `lm_chat_data.json`.
+class RelayAccount {
+  const RelayAccount({
+    required this.id,
+    required this.url,
+    required this.username,
+    this.userId = '',
+    this.displayName = '',
+  });
+
+  final String id;
+
+  /// Relay origin, e.g. `https://lm.example.com`.
+  final String url;
+  final String username;
+  final String userId;
+  final String displayName;
+
+  String get normalizedUrl {
+    var value = url.trim();
+    if (value.isEmpty) return '';
+    if (!value.contains('://')) value = 'https://$value';
+    while (value.endsWith('/')) {
+      value = value.substring(0, value.length - 1);
+    }
+    return value;
+  }
+
+  RelayAccount copyWith({
+    String? username,
+    String? userId,
+    String? displayName,
+  }) => RelayAccount(
+    id: id,
+    url: url,
+    username: username ?? this.username,
+    userId: userId ?? this.userId,
+    displayName: displayName ?? this.displayName,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'url': url,
+    'username': username,
+    if (userId.isNotEmpty) 'userId': userId,
+    if (displayName.isNotEmpty) 'displayName': displayName,
+  };
+
+  factory RelayAccount.fromJson(Map<String, dynamic> json) => RelayAccount(
+    id: json['id'] as String? ?? newId(),
+    url: json['url'] as String? ?? '',
+    username: json['username'] as String? ?? '',
+    userId: json['userId'] as String? ?? '',
+    displayName: json['displayName'] as String? ?? '',
   );
 }
 
@@ -1898,7 +2008,7 @@ class SchemaTooNewException implements Exception {
 
 class AppData {
   /// Increment when the on-disk shape changes in a way that needs migration.
-  static const int currentSchemaVersion = 18;
+  static const int currentSchemaVersion = 19;
 
   /// Validates the on-disk schema and stamps it with the current version.
   ///
@@ -1948,11 +2058,13 @@ class AppData {
     this.sidebarWidth = 320,
     this.sidebarCollapsed = false,
     List<PromptTemplate>? promptTemplates,
+    List<RelayAccount>? relayAccounts,
     this.schemaVersion = currentSchemaVersion,
   }) : servers = servers ?? [],
        chats = chats ?? [],
        promptTemplates = promptTemplates ?? [],
-       launchPresets = launchPresets ?? [];
+       launchPresets = launchPresets ?? [],
+       relayAccounts = relayAccounts ?? [];
 
   int schemaVersion;
   AppThemeMode themeMode;
@@ -1984,6 +2096,7 @@ class AppData {
   final List<ChatSession> chats;
   final List<PromptTemplate> promptTemplates;
   final List<LaunchPreset> launchPresets;
+  final List<RelayAccount> relayAccounts;
   String? activeServerId;
   double defaultTemperature;
   double defaultTopP;
@@ -2049,6 +2162,10 @@ class AppData {
     'defaultLaunch': defaultLaunch.toJson(),
     if (launchPresets.isNotEmpty)
       'launchPresets': launchPresets.map((preset) => preset.toJson()).toList(),
+    if (relayAccounts.isNotEmpty)
+      'relayAccounts': relayAccounts
+          .map((account) => account.toJson())
+          .toList(),
     if (defaultLaunchPresetId.isNotEmpty)
       'defaultLaunchPresetId': defaultLaunchPresetId,
     if (manualChatOrder) 'manualChatOrder': true,
@@ -2111,6 +2228,12 @@ class AppData {
         (json['launchPresets'] as List?)
             ?.whereType<Map<String, dynamic>>()
             .map(LaunchPreset.fromJson)
+            .toList() ??
+        [],
+    relayAccounts:
+        (json['relayAccounts'] as List?)
+            ?.whereType<Map<String, dynamic>>()
+            .map(RelayAccount.fromJson)
             .toList() ??
         [],
     manualChatOrder: json['manualChatOrder'] as bool? ?? false,

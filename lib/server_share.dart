@@ -109,11 +109,13 @@ class ServerShareCodec {
       map.remove('bridgeToken');
       map.remove('pluginToken');
       map.remove('relayToken');
+      map.remove('relayAccountId');
       if (mode == ServerShareMode.withoutRelay) {
         map.remove('relayUrl');
         map.remove('relayDevice');
         map.remove('relayE2e');
         map.remove('relayPublicKey');
+        map['connectionMode'] = ServerConnectionMode.local.name;
       } else {
         final token = server.relayToken.trim();
         if (token.isNotEmpty) {
@@ -224,17 +226,22 @@ class ServerShareCodec {
       server.apiKey = '';
       server.bridgeToken = '';
       server.pluginToken = '';
+      server.relayAccountId = '';
       if (mode == ServerShareMode.withoutRelay) {
         server.relayUrl = '';
         server.relayDevice = '';
         server.relayToken = '';
         server.relayE2e = false;
         server.relayPublicKey = '';
+        server.connectionMode = ServerConnectionMode.local;
       } else {
         server.relayToken = server.relayToken.trim();
         if (!server.hasRelay) {
           skipped++;
           continue;
+        }
+        if (server.connectionMode == ServerConnectionMode.local) {
+          server.connectionMode = ServerConnectionMode.mixed;
         }
       }
       if (server.securityError != null) {
@@ -310,6 +317,10 @@ ServerShareImportResult mergeSharedServers(
           existing.relayDevice = shared.relayDevice;
           existing.relayE2e = shared.relayE2e;
           existing.relayPublicKey = shared.relayPublicKey;
+          existing.connectionMode = shared.connectionMode;
+          changed = true;
+        } else if (existing.connectionMode == ServerConnectionMode.local) {
+          existing.connectionMode = shared.connectionMode;
           changed = true;
         }
         final token = shared.relayToken.trim();
@@ -347,10 +358,10 @@ ServerConfig? findServerForShared(
       if (server.normalizedRelay.toLowerCase() == relay) return server;
     }
   }
-  final base = shared.normalizedBase.toLowerCase();
+  final base = shared.lanBase.toLowerCase();
   if (base.isNotEmpty) {
     for (final server in servers) {
-      if (server.normalizedBase.toLowerCase() == base) return server;
+      if (server.lanBase.toLowerCase() == base) return server;
     }
   }
   final rawBase = shared.baseUrl.trim().toLowerCase();

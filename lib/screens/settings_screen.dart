@@ -14,6 +14,7 @@ import '../widgets/model_settings_sheet.dart';
 import '../widgets/params_sheet.dart';
 import '../widgets/profile_sheet.dart';
 import '../widgets/prompt_library_sheet.dart';
+import '../widgets/relay_account_dialog.dart';
 import '../widgets/server_edit_dialog.dart';
 import '../widgets/server_import_dialog.dart';
 import '../widgets/server_share_sheet.dart';
@@ -102,6 +103,36 @@ class SettingsScreen extends StatelessWidget {
                   (server) => Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: _ServerTile(server: server),
+                  ),
+                ),
+              const SizedBox(height: 14),
+              _SectionHeader(
+                title: 'Аккаунт relay',
+                trailing: IconButton(
+                  onPressed: () => _addRelayAccount(context, state),
+                  icon: const Icon(Icons.person_add_alt_1_rounded),
+                  tooltip: L10n.t('Добавить аккаунт relay'),
+                ),
+              ),
+              if (state.data.relayAccounts.isEmpty)
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.cloud_outlined),
+                    title: Text(L10n.t('Аккаунты не добавлены')),
+                    subtitle: Text(
+                      L10n.t(
+                        'Войдите в аккаунт relay, и устройства появятся '
+                        'автоматически.',
+                      ),
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                )
+              else
+                ...state.data.relayAccounts.map(
+                  (account) => Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: _RelayAccountTile(account: account),
                   ),
                 ),
               const SizedBox(height: 14),
@@ -915,6 +946,22 @@ Future<void> _shareAllServers(BuildContext context, AppState state) {
   return showServerShareSheet(context, servers: state.servers, all: true);
 }
 
+Future<void> _addRelayAccount(BuildContext context, AppState state) async {
+  final result = await showRelayAccountDialog(context);
+  if (result == null || !context.mounted) return;
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(
+          L10n.tf('Аккаунт добавлен · устройств: {count}', {
+            'count': result.devices,
+          }),
+        ),
+      ),
+    );
+}
+
 Future<void> _addServerAction(BuildContext context, String value) async {
   switch (value) {
     case 'add':
@@ -1069,6 +1116,14 @@ class _ServerTile extends StatelessWidget {
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
+                  Text(switch (server.connectionMode) {
+                    ServerConnectionMode.local => L10n.t('Локально'),
+                    ServerConnectionMode.relay => L10n.t('Только relay'),
+                    ServerConnectionMode.mixed => L10n.tf(
+                      'Смешанный · сейчас {value}',
+                      {'value': state.transportName(server)},
+                    ),
+                  }, style: TextStyle(fontSize: 11, color: scheme.secondary)),
                   if (count > 0)
                     Text(
                       L10n.tf('Моделей: {count}', {'count': count}),
@@ -1113,6 +1168,8 @@ class _ServerTile extends StatelessWidget {
                     _disconnect(context);
                   case 'test':
                     await _test(context);
+                  case 'transport':
+                    state.setTransport(server, relay: !server.usesRelay);
                   case 'edit':
                     await _editServer(context, server: server);
                   case 'delete':
@@ -1157,9 +1214,119 @@ class _ServerTile extends StatelessWidget {
                   ),
                 ),
                 const PopupMenuItem(value: 'test', child: Text('Проверить')),
+                if (server.connectionMode == ServerConnectionMode.mixed &&
+                    server.relayConfigured)
+                  PopupMenuItem(
+                    value: 'transport',
+                    child: Text(
+                      server.usesRelay
+                          ? L10n.t('Переключить на LAN')
+                          : L10n.t('Переключить на relay'),
+                    ),
+                  ),
                 const PopupMenuItem(value: 'edit', child: Text('Изменить')),
                 const PopupMenuItem(value: 'delete', child: Text('Удалить')),
               ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RelayAccountTile extends StatelessWidget {
+  const _RelayAccountTile({required this.account});
+
+  final RelayAccount account;
+
+  Future<void> _sync(BuildContext context) async {
+    final state = context.read<AppState>();
+    final result = await state.syncRelayAccount(account);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            result.ok
+                ? L10n.tf('Устройств: {count}', {'count': result.devices})
+                : result.error ?? L10n.t('Не удалось обновить аккаунт'),
+          ),
+        ),
+      );
+  }
+
+  Future<void> _remove(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Удалить аккаунт relay?'),
+        content: const Text(
+          'Серверы, созданные этим аккаунтом, будут удалены. '
+          'История чатов сохранится.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+            ),
+            child: const Text('Удалить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    await context.read<AppState>().removeRelayAccount(account);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final scheme = Theme.of(context).colorScheme;
+    final devices = state.servers
+        .where((server) => server.relayAccountId == account.id)
+        .length;
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.cloud_done_outlined),
+        title: Text(
+          account.username.isEmpty ? account.url : account.username,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        subtitle: Text(
+          '${account.normalizedUrl.replaceFirst('https://', '')} · '
+          '${L10n.tf('устройств: {count}', {'count': devices})}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 12),
+        ),
+        trailing: PopupMenuButton<String>(
+          onSelected: (value) {
+            if (value == 'sync') {
+              _sync(context);
+            } else if (value == 'remove') {
+              _remove(context);
+            }
+          },
+          itemBuilder: (_) => [
+            PopupMenuItem(
+              value: 'sync',
+              child: Text(L10n.t('Обновить устройства')),
+            ),
+            PopupMenuItem(
+              value: 'remove',
+              child: Text(
+                L10n.t('Удалить аккаунт'),
+                style: TextStyle(color: scheme.error),
+              ),
             ),
           ],
         ),

@@ -46,7 +46,7 @@ class RelayClient {
 
   static const Duration _timeout = Duration(seconds: 8);
 
-  Future<RelayStatus> status() async {
+  Future<RelayStatus> status({Duration? timeout}) async {
     if (!server.hasRelay) {
       throw RelayException('Relay не настроен.');
     }
@@ -65,7 +65,7 @@ class RelayClient {
 
     final response = await http
         .get(Uri.parse('${server.relayBase}/_relay/status'), headers: headers)
-        .timeout(_timeout);
+        .timeout(timeout ?? _timeout);
 
     Map<String, dynamic> decoded = const {};
     if (response.body.trim().isNotEmpty) {

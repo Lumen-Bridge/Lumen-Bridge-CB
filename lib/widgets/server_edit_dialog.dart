@@ -30,7 +30,7 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
   late final TextEditingController _relayDevice;
   late final TextEditingController _relayToken;
   late final TextEditingController _relayPublicKey;
-  late bool _relayEnabled;
+  late ServerConnectionMode _mode;
   late bool _relayE2e;
 
   /// Bridge address stored with the server. When the bridge is enabled from
@@ -65,12 +65,15 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
     _pluginToken = TextEditingController(
       text: widget.server?.pluginToken ?? '',
     );
-    _relayEnabled = widget.server?.hasRelay ?? false;
     _relayUrl = TextEditingController(text: widget.server?.relayUrl ?? '');
     _relayDevice = TextEditingController(
       text: widget.server?.relayDevice ?? '',
     );
     _relayToken = TextEditingController(text: widget.server?.relayToken ?? '');
+    final existing = widget.server;
+    _mode = existing == null || !existing.hasRelay
+        ? ServerConnectionMode.local
+        : existing.connectionMode;
     _relayE2e = widget.server?.relayE2e ?? false;
     _relayPublicKey = TextEditingController(
       text: widget.server?.relayPublicKey ?? '',
@@ -90,6 +93,8 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
     _relayPublicKey.dispose();
     super.dispose();
   }
+
+  bool get _relayEnabled => _mode != ServerConnectionMode.local;
 
   String get _baseHost {
     var value = _url.text.trim();
@@ -113,7 +118,6 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
   /// Keeps a custom bridge port of an existing server, but follows the server
   /// address when its host changes. New bridges always use port 1235.
   String get _effectiveBridgeUrl {
-    if (_relayEnabled) return _relayBase;
     if (!_bridgeEnabled) return '';
     if (_bridgeAddress.isNotEmpty) {
       var stored = _bridgeAddress;
@@ -168,24 +172,53 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
     name: _name.text.trim().isEmpty ? 'LM Studio' : _name.text.trim(),
     baseUrl: _url.text.trim(),
     apiKey: _key.text.trim(),
-    bridgeUrl: _relayEnabled ? '' : _effectiveBridgeUrl,
+    bridgeUrl: _effectiveBridgeUrl,
     chatViaBridge: _chatViaBridge,
     mcpEnabled: _mcpEnabled,
     mcpIntegrationId: _mcpIntegration.text.trim().isEmpty
         ? ServerConfig.defaultMcpIntegrationId
         : _mcpIntegration.text.trim(),
     pluginToken: _pluginToken.text.trim(),
-    relayUrl: _relayEnabled ? _relayUrl.text.trim() : '',
-    relayDevice: _relayEnabled ? _relayDevice.text.trim() : '',
-    relayToken: _relayEnabled ? _relayToken.text.trim() : '',
-    relayE2e: _relayEnabled && _relayE2e,
-    relayPublicKey: _relayEnabled && _relayE2e
-        ? _relayPublicKey.text.trim()
-        : '',
+    relayUrl: _relayUrl.text.trim(),
+    relayDevice: _relayDevice.text.trim(),
+    relayToken: _relayToken.text.trim(),
+    relayE2e: _relayE2e,
+    relayPublicKey: _relayPublicKey.text.trim(),
+    connectionMode: _mode,
   );
 
   void _save() {
     final server = _build();
+    if (_mode == ServerConnectionMode.local && server.baseUrl.trim().isEmpty) {
+      setState(() {
+        _testOk = false;
+        _testMessage = L10n.t('Укажите адрес сервера');
+      });
+      return;
+    }
+    if (_mode != ServerConnectionMode.local) {
+      if (!server.hasRelay) {
+        setState(() {
+          _testOk = false;
+          _testMessage = L10n.t('Укажите адрес relay');
+        });
+        return;
+      }
+      if (server.relayDevice.trim().isEmpty) {
+        setState(() {
+          _testOk = false;
+          _testMessage = L10n.t('Укажите ID устройства relay');
+        });
+        return;
+      }
+      if (server.effectiveRelayToken.isEmpty) {
+        setState(() {
+          _testOk = false;
+          _testMessage = L10n.t('Укажите токен relay');
+        });
+        return;
+      }
+    }
     final security = server.securityError;
     if (security != null) {
       setState(() {
@@ -194,25 +227,19 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
       });
       return;
     }
+    if (_mode != ServerConnectionMode.local &&
+        server.relaySecurityError != null) {
+      setState(() {
+        _testOk = false;
+        _testMessage = server.relaySecurityError;
+      });
+      return;
+    }
     if (server.pluginUrl.trim().isNotEmpty &&
         server.pluginSecurityError != null) {
       setState(() {
         _testOk = false;
         _testMessage = 'Плагин: ${server.pluginSecurityError}';
-      });
-      return;
-    }
-    if (server.hasRelay && server.relayDevice.trim().isEmpty) {
-      setState(() {
-        _testOk = false;
-        _testMessage = L10n.t('Укажите ID устройства relay');
-      });
-      return;
-    }
-    if (server.hasRelay && server.effectiveRelayToken.isEmpty) {
-      setState(() {
-        _testOk = false;
-        _testMessage = L10n.t('Укажите токен relay');
       });
       return;
     }
@@ -234,7 +261,9 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
         return;
       }
     }
-    if (_bridgeEnabled && !server.hasRelay && server.bridgeUrl.isEmpty) {
+    if (_bridgeEnabled &&
+        server.bridgeUrl.isEmpty &&
+        _mode == ServerConnectionMode.local) {
       setState(() {
         _testOk = false;
         _testMessage = L10n.t('Сначала укажите адрес сервера');
@@ -247,10 +276,17 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
   Future<void> _test() async {
     final state = context.read<AppState>();
     final server = _build();
-    if (!server.hasRelay && server.baseUrl.isEmpty) {
+    if (_mode == ServerConnectionMode.local && server.baseUrl.isEmpty) {
       setState(() {
         _testOk = false;
         _testMessage = 'Укажите адрес сервера';
+      });
+      return;
+    }
+    if (_mode != ServerConnectionMode.local && !server.hasRelay) {
+      setState(() {
+        _testOk = false;
+        _testMessage = L10n.t('Укажите адрес relay');
       });
       return;
     }
@@ -279,6 +315,11 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
             'count': result.models.length,
           }),
     );
+    if (result.error == null) {
+      lines.add(
+        L10n.tf('Транспорт: {value}', {'value': state.transportName(server)}),
+      );
+    }
     if (bridge != null) {
       if (bridge.ok) {
         final version = bridge.version;
@@ -349,8 +390,13 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
                 if (_bridgeError != null) _bridgeError = null;
               }),
               decoration: InputDecoration(
-                labelText: L10n.t('Адрес'),
+                labelText: _mode == ServerConnectionMode.relay
+                    ? L10n.t('Локальный адрес (необязательно)')
+                    : L10n.t('Адрес в локальной сети'),
                 hintText: 'http://192.168.1.50:1234',
+                helperText: _mode == ServerConnectionMode.relay
+                    ? L10n.t('Хранится для смешанного режима.')
+                    : null,
               ),
             ),
             const SizedBox(height: 12),
@@ -392,20 +438,63 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
               ),
             ),
             const SizedBox(height: 16),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(L10n.t('Доступ через интернет (relay)')),
-              subtitle: Text(
-                L10n.t(
-                  'lm-relay на VPS. Локальный адрес выше останется для LAN.',
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Режим подключения',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurfaceVariant,
                 ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ChoiceChip(
+                  label: Text(L10n.t('Локально')),
+                  selected: _mode == ServerConnectionMode.local,
+                  onSelected: (_) =>
+                      setState(() => _mode = ServerConnectionMode.local),
+                ),
+                ChoiceChip(
+                  label: Text(L10n.t('Только relay')),
+                  selected: _mode == ServerConnectionMode.relay,
+                  onSelected: (_) =>
+                      setState(() => _mode = ServerConnectionMode.relay),
+                ),
+                ChoiceChip(
+                  label: Text(L10n.t('Смешанный')),
+                  selected: _mode == ServerConnectionMode.mixed,
+                  onSelected: (_) =>
+                      setState(() => _mode = ServerConnectionMode.mixed),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                switch (_mode) {
+                  ServerConnectionMode.local => L10n.t(
+                    'Только локальная сеть. Relay не используется.',
+                  ),
+                  ServerConnectionMode.relay => L10n.t(
+                    'Только через relay. Локальный адрес хранится, но не '
+                    'используется.',
+                  ),
+                  ServerConnectionMode.mixed => L10n.t(
+                    'Сначала локальная сеть, при недоступности — relay.',
+                  ),
+                },
                 style: TextStyle(
                   fontSize: 11.5,
                   color: scheme.onSurfaceVariant,
                 ),
               ),
-              value: _relayEnabled,
-              onChanged: (value) => setState(() => _relayEnabled = value),
             ),
             if (_relayEnabled) ...[
               TextField(

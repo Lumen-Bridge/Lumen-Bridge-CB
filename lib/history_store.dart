@@ -16,6 +16,7 @@ class HistoryStore {
     : _secretStore = secretStore ?? SecureSecretStore();
 
   final SecretStore _secretStore;
+  SecretStore get secretStore => _secretStore;
   void Function(String? message)? onStatus;
 
   void cancelScheduledSave() => _saveTimer?.cancel();

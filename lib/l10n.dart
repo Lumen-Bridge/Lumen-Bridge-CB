@@ -243,6 +243,42 @@ class L10n {
     'Доступ через интернет (relay)': 'Internet access (relay)',
     'lm-relay на VPS. Локальный адрес выше останется для LAN.':
         'lm-relay on a VPS. The local address above stays for LAN.',
+    'Режим подключения': 'Connection mode',
+    'Локально': 'Local only',
+    'Только relay': 'Relay only',
+    'Смешанный': 'Mixed',
+    'Смешанный · сейчас {value}': 'Mixed · currently {value}',
+    'Транспорт: {value}': 'Transport: {value}',
+    'Переключить на LAN': 'Switch to LAN',
+    'Переключить на relay': 'Switch to relay',
+    'Только локальная сеть. Relay не используется.':
+        'Local network only. The relay is not used.',
+    'Только через relay. Локальный адрес хранится, но не используется.':
+        'Relay only. The local address is kept but not used.',
+    'Сначала локальная сеть, при недоступности — relay.':
+        'Local network first, relay if it is unreachable.',
+    'Локальный адрес (необязательно)': 'Local address (optional)',
+    'Адрес в локальной сети': 'Local network address',
+    'Хранится для смешанного режима.': 'Kept for the mixed mode.',
+    'Укажите адрес relay': 'Set the relay address',
+    'Аккаунт relay': 'Relay account',
+    'Добавить аккаунт relay': 'Add relay account',
+    'Аккаунты не добавлены': 'No accounts yet',
+    'Войдите в аккаунт relay, и устройства появятся автоматически.':
+        'Sign in to a relay account and its devices appear automatically.',
+    'устройств: {count}': 'devices: {count}',
+    'Устройств: {count}': 'Devices: {count}',
+    'Обновить устройства': 'Refresh devices',
+    'Удалить аккаунт': 'Remove account',
+    'Удалить аккаунт relay?': 'Remove relay account?',
+    'Серверы, созданные этим аккаунтом, будут удалены. История чатов сохранится.':
+        'Servers created by this account will be removed. Chat history stays.',
+    'Аккаунт добавлен · устройств: {count}': 'Account added · devices: {count}',
+    'Не удалось обновить аккаунт': 'Could not refresh the account',
+    'Подключение…': 'Connecting…',
+    'Логин': 'Username',
+    'Пароль': 'Password',
+    'Войти': 'Sign in',
     'Адрес relay': 'Relay address',
     'HTTPS. Для IP нужен самоподписанный сертификат.':
         'HTTPS. An IP-only setup needs a self-signed certificate.',

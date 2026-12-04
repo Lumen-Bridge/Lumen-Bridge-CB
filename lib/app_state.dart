@@ -22,6 +22,7 @@ import 'l10n.dart';
 import 'model_catalog.dart';
 import 'models.dart';
 import 'profile.dart';
+import 'relay_auth.dart';
 import 'secret_store.dart';
 import 'server_share.dart';
 import 'settings_store.dart';
@@ -133,6 +134,16 @@ class ContextUsage {
 /// Upper bound for a history/profile file before it is read into memory.
 const int _maxImportBytes = 32 * 1024 * 1024;
 
+class RelayAccountResult {
+  const RelayAccountResult({this.account, this.devices = 0, this.error});
+
+  final RelayAccount? account;
+  final int devices;
+  final String? error;
+
+  bool get ok => error == null;
+}
+
 class AppState extends ChangeNotifier with WidgetsBindingObserver {
   AppState({
     LmClient? client,
@@ -165,6 +176,13 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Last known reachability per server. Missing means "not checked yet".
   final Map<String, bool> _serverOnline = {};
+
+  /// When the mixed-mode transport was last probed for a server.
+  final Map<String, DateTime> _transportCheckedAt = {};
+  static const Duration _transportTtl = Duration(seconds: 45);
+
+  /// Access-token expiry per relay account, kept only in memory.
+  final Map<String, DateTime> _relayAccessExpiry = {};
 
   final GenerationController _generation;
 
@@ -425,7 +443,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
+    try {
+      WidgetsBinding.instance.removeObserver(this);
+    } catch (_) {
+      // Unit tests may create AppState without a Flutter binding.
+    }
     sync.dispose();
     _store.dispose();
     _generation.dispose();
@@ -487,6 +509,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     initialized = true;
     WidgetsBinding.instance.addObserver(this);
     notifyListeners();
+    if (data.relayAccounts.isNotEmpty) {
+      unawaited(refreshRelayAccounts());
+    }
     unawaited(_resumePendingJobs());
     if (sync.enabled) unawaited(sync.startAtStartup());
   }
@@ -616,6 +641,248 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
+  // ---------------------------------------------------------- relay accounts
+
+  static String _relayRefreshKey(String accountId) =>
+      'relay.account.$accountId.refresh';
+
+  /// Logs in to a relay account and turns its devices into server profiles.
+  Future<RelayAccountResult> addRelayAccount({
+    required String url,
+    required String username,
+    required String password,
+  }) async {
+    final client = RelayAuthClient(url);
+    try {
+      final normalized = client.baseUrl;
+      if (normalized.isEmpty) {
+        return const RelayAccountResult(error: 'Укажите адрес relay');
+      }
+      final session = await client.login(username.trim(), password);
+      final devices = await client.devices(session.accessToken);
+      final existing = data.relayAccounts
+          .where(
+            (account) =>
+                account.normalizedUrl.toLowerCase() ==
+                    normalized.toLowerCase() &&
+                account.username.toLowerCase() == username.trim().toLowerCase(),
+          )
+          .toList();
+      var account = existing.isEmpty
+          ? RelayAccount(
+              id: newId(),
+              url: normalized,
+              username: username.trim(),
+            )
+          : existing.first;
+      account = account.copyWith(
+        username: username.trim(),
+        userId: session.user.id,
+        displayName: session.user.username,
+      );
+      if (existing.isEmpty) {
+        data.relayAccounts.add(account);
+      } else {
+        final index = data.relayAccounts.indexWhere(
+          (item) => item.id == account.id,
+        );
+        if (index >= 0) data.relayAccounts[index] = account;
+      }
+      await _store.secretStore.writeSecret(
+        _relayRefreshKey(account.id),
+        session.refreshToken,
+      );
+      _relayAccessExpiry[account.id] = session.accessExpiresAt;
+      _applyRelayDevices(account, session.accessToken, devices);
+      _store.markSecretsDirty();
+      _scheduleSave();
+      notifyListeners();
+      return RelayAccountResult(account: account, devices: devices.length);
+    } on RelayAuthException catch (error) {
+      return RelayAccountResult(error: error.message);
+    } catch (error) {
+      return RelayAccountResult(error: friendlyNetworkError(error));
+    } finally {
+      client.close();
+    }
+  }
+
+  /// Refreshes the access token and devices of an account.
+  Future<RelayAccountResult> syncRelayAccount(
+    RelayAccount account, {
+    bool notify = true,
+  }) async {
+    final refreshToken =
+        await _store.secretStore.readSecret(_relayRefreshKey(account.id)) ?? '';
+    if (refreshToken.isEmpty) {
+      return const RelayAccountResult(
+        error: 'Сессия relay не найдена. Войдите в аккаунт заново.',
+      );
+    }
+    final client = RelayAuthClient(account.url);
+    try {
+      final session = await client.refresh(refreshToken);
+      await _store.secretStore.writeSecret(
+        _relayRefreshKey(account.id),
+        session.refreshToken,
+      );
+      _relayAccessExpiry[account.id] = session.accessExpiresAt;
+      for (final server in data.servers) {
+        if (server.relayAccountId == account.id) {
+          server.relayToken = session.accessToken;
+        }
+      }
+      final devices = await client.devices(session.accessToken);
+      _applyRelayDevices(account, session.accessToken, devices);
+      _store.markSecretsDirty();
+      _scheduleSave();
+      if (notify) notifyListeners();
+      return RelayAccountResult(account: account, devices: devices.length);
+    } on RelayAuthException catch (error) {
+      return RelayAccountResult(error: error.message);
+    } catch (error) {
+      return RelayAccountResult(error: friendlyNetworkError(error));
+    } finally {
+      client.close();
+    }
+  }
+
+  /// Best-effort refresh of all accounts after launch.
+  Future<void> refreshRelayAccounts() async {
+    for (final account in List.of(data.relayAccounts)) {
+      _relayAccessExpiry.remove(account.id);
+      await syncRelayAccount(account, notify: false);
+    }
+    notifyListeners();
+  }
+
+  /// Makes sure a server linked to an account has a fresh access token.
+  Future<bool> ensureRelayToken(ServerConfig server) async {
+    final accountId = server.relayAccountId.trim();
+    if (accountId.isEmpty) return true;
+    final account = data.relayAccounts
+        .where((item) => item.id == accountId)
+        .toList();
+    if (account.isEmpty) return true;
+    final expiry = _relayAccessExpiry[accountId];
+    if (server.relayToken.trim().isNotEmpty &&
+        expiry != null &&
+        DateTime.now().isBefore(expiry.subtract(const Duration(minutes: 2)))) {
+      return true;
+    }
+    if (server.relayToken.trim().isNotEmpty && expiry == null) {
+      // A token loaded from the keystore has no known expiry. Try it; a 401
+      // triggers a refresh in refreshModels.
+      return true;
+    }
+    final result = await syncRelayAccount(account.first);
+    return result.ok;
+  }
+
+  Future<void> removeRelayAccount(RelayAccount account) async {
+    String? access;
+    for (final server in data.servers) {
+      if (server.relayAccountId == account.id) {
+        if (server.relayToken.isNotEmpty) access = server.relayToken;
+        break;
+      }
+    }
+    if (access != null) {
+      final client = RelayAuthClient(account.url);
+      await client.logout(access);
+      client.close();
+    }
+    await _store.secretStore.deleteSecret(_relayRefreshKey(account.id));
+    _relayAccessExpiry.remove(account.id);
+    data.relayAccounts.removeWhere((item) => item.id == account.id);
+    final removed = data.servers
+        .where((server) => server.relayAccountId == account.id)
+        .map((server) => server.id)
+        .toList();
+    for (final id in removed) {
+      data.servers.removeWhere((server) => server.id == id);
+      _catalog.remove(id);
+      _bridgeApplied.removeWhere((key, _) => key.startsWith('$id|'));
+      _generation.resetBridgeForServer(id);
+      unawaited(_deleteServerSecrets(id));
+    }
+    if (removed.contains(data.activeServerId)) {
+      data.activeServerId = data.servers.isNotEmpty
+          ? data.servers.first.id
+          : null;
+    }
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  /// Creates or updates server profiles for the devices of an account.
+  void _applyRelayDevices(
+    RelayAccount account,
+    String accessToken,
+    List<RelayDevice> devices,
+  ) {
+    final relayUrl = account.normalizedUrl.toLowerCase();
+    for (final device in devices) {
+      ServerConfig? server;
+      for (final candidate in data.servers) {
+        if (candidate.relayAccountId == account.id &&
+            candidate.relayDevice == device.id) {
+          server = candidate;
+          break;
+        }
+      }
+      if (server == null) {
+        for (final candidate in data.servers) {
+          if (candidate.relayDevice == device.id &&
+              candidate.normalizedRelay.toLowerCase() == relayUrl) {
+            server = candidate;
+            break;
+          }
+        }
+      }
+      final created = server == null;
+      if (server == null) {
+        server = ServerConfig(
+          id: newId(),
+          name: device.name,
+          baseUrl: device.localLMStudio,
+          bridgeUrl: device.localBridge,
+          pluginUrl: device.localPlugin,
+          relayUrl: account.url,
+          relayDevice: device.id,
+          relayToken: accessToken,
+          relayAccountId: account.id,
+          connectionMode: ServerConnectionMode.mixed,
+        );
+        data.servers.add(server);
+      }
+      server.relayUrl = account.url;
+      server.relayDevice = device.id;
+      server.relayToken = accessToken;
+      server.relayAccountId = account.id;
+      server.connectionMode = ServerConnectionMode.mixed;
+      server.relayActive = null;
+      if (device.localLMStudio.isNotEmpty) {
+        server.baseUrl = device.localLMStudio;
+      }
+      if (device.localBridge.isNotEmpty) server.bridgeUrl = device.localBridge;
+      if (device.localPlugin.isNotEmpty) server.pluginUrl = device.localPlugin;
+      if (device.e2ePublicKey.isNotEmpty) {
+        server.relayE2e = true;
+        server.relayPublicKey = device.e2ePublicKey;
+      }
+      if (created ||
+          server.name.isEmpty ||
+          server.name == 'LM Studio' ||
+          server.name == device.id) {
+        server.name = device.name;
+      }
+    }
+    data.activeServerId ??= data.servers.isNotEmpty
+        ? data.servers.first.id
+        : null;
+  }
+
   void setActiveServer(String id) {
     data.activeServerId = id;
     _scheduleSave();
@@ -659,7 +926,63 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
+  /// Chooses LAN or relay for a mixed server. Returns null when the decision is
+  /// already known, so a chat can start without yielding to the event loop.
+  Future<void>? prepareTransport(ServerConfig server, {bool force = false}) {
+    if (server.connectionMode != ServerConnectionMode.mixed) {
+      server.relayActive = false;
+      return null;
+    }
+    if (!server.relayConfigured) {
+      server.relayActive = false;
+      return null;
+    }
+    final last = _transportCheckedAt[server.id];
+    if (!force &&
+        last != null &&
+        DateTime.now().difference(last) < _transportTtl) {
+      return null;
+    }
+    return _probeTransport(server);
+  }
+
+  Future<void> _probeTransport(ServerConfig server) async {
+    var lan = false;
+    if (server.lanBase.isNotEmpty && server.lanSecurityError == null) {
+      lan = await _client.probeLocal(server);
+    }
+    final next = !lan;
+    final changed = server.relayActive != next;
+    server.relayActive = next;
+    _transportCheckedAt[server.id] = DateTime.now();
+    if (changed) notifyListeners();
+  }
+
+  Future<void> resolveTransport(
+    ServerConfig server, {
+    bool force = false,
+  }) async {
+    final pending = prepareTransport(server, force: force);
+    if (pending != null) await pending;
+  }
+
+  /// Manual override for a mixed server.
+  void setTransport(ServerConfig server, {required bool relay}) {
+    final next = relay && server.relayConfigured;
+    if (server.relayActive == next) return;
+    server.relayActive = next;
+    _transportCheckedAt[server.id] = DateTime.now();
+    notifyListeners();
+  }
+
+  String transportName(ServerConfig server) =>
+      server.usesRelay ? 'relay' : 'LAN';
+
   Future<ModelFetchResult> refreshModels(ServerConfig server) async {
+    if (server.relayAccountId.isNotEmpty) {
+      await ensureRelayToken(server);
+    }
+    await resolveTransport(server);
     Object? lastError;
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
@@ -670,6 +993,29 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         return ModelFetchResult(models: models);
       } catch (error) {
         lastError = error;
+        if (attempt == 0 &&
+            error is ApiException &&
+            error.message.contains('401') &&
+            server.relayAccountId.isNotEmpty) {
+          final account = data.relayAccounts
+              .where((item) => item.id == server.relayAccountId)
+              .toList();
+          if (account.isNotEmpty) {
+            final synced = await syncRelayAccount(account.first, notify: false);
+            if (synced.ok) continue;
+          }
+        }
+        // A network failure in mixed mode may simply mean that the phone left
+        // the LAN. Flip the transport and try the other route once.
+        if (attempt == 0 &&
+            error is! ApiException &&
+            server.connectionMode == ServerConnectionMode.mixed &&
+            server.relayConfigured) {
+          server.relayActive = !(server.relayActive ?? true);
+          _transportCheckedAt[server.id] = DateTime.now();
+          notifyListeners();
+          continue;
+        }
         // Retry once for transient network failures. HTTP errors (bad token,
         // wrong address, missing endpoint) will not fix themselves.
         if (attempt == 0 && error is! ApiException) {
@@ -1364,6 +1710,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     ChatSession chat,
     ChatMessage placeholder,
   ) async {
+    if (server.relayAccountId.isNotEmpty) {
+      await ensureRelayToken(server);
+    }
+    await resolveTransport(server);
     try {
       final infos = await _client.fetchModelsInfo(server);
       _catalog.set(server.id, infos);
@@ -1471,6 +1821,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (server == null) {
       return const LaunchApplyResult(error: 'Сервер не найден');
     }
+    if (server.relayAccountId.isNotEmpty) {
+      await ensureRelayToken(server);
+    }
+    await resolveTransport(server);
     if (chat.model.isEmpty) {
       return const LaunchApplyResult(error: 'Сначала выберите модель');
     }
@@ -1898,6 +2252,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     bool isRegeneration = false,
     bool isContinuation = false,
     bool continuationInstruction = false,
+    bool allowTransportRetry = true,
+    bool allowAuthRetry = true,
   }) async {
     final formatError = chat.responseFormat.validationError;
     if (formatError != null) {
@@ -1908,6 +2264,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       notifyListeners();
       return;
     }
+    if (server.relayAccountId.isNotEmpty) {
+      await ensureRelayToken(server);
+    }
+    final transportProbe = prepareTransport(server);
+    if (transportProbe != null) await transportProbe;
     final security = server.generationSecurityError;
     if (security != null) {
       placeholder.streaming = false;
@@ -1975,6 +2336,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     var lastUiMs = -1000;
     final generation = Stopwatch();
     int? serverElapsedMs;
+    var retryTransport = false;
+    var retryAuth = false;
 
     try {
       if (chat.launch.loadOnDemand) {
@@ -2012,14 +2375,49 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       }
     } catch (error) {
       if (!_generation.isAborted(chat.id)) {
-        placeholder.error = error is ApiException
-            ? error.message
-            : friendlyNetworkError(error);
-        AppLog.instance.error(
-          'Ошибка генерации',
-          detail: '${placeholder.model}: ${placeholder.error}',
-        );
-        if (error is! ApiException) _serverOnline[server.id] = false;
+        final producedNothing =
+            placeholder.content == contentBefore &&
+            placeholder.reasoning == reasoningBefore &&
+            placeholder.toolCalls.length == toolsBefore;
+        if (allowAuthRetry &&
+            producedNothing &&
+            error is ApiException &&
+            error.message.contains('401') &&
+            server.relayAccountId.isNotEmpty) {
+          final account = data.relayAccounts
+              .where((item) => item.id == server.relayAccountId)
+              .toList();
+          if (account.isNotEmpty) {
+            final synced = await syncRelayAccount(account.first, notify: false);
+            if (synced.ok) {
+              retryAuth = true;
+              placeholder.error = null;
+            }
+          }
+        }
+        if (retryAuth) {
+          // The access token was refreshed; retry below.
+        } else if (allowTransportRetry &&
+            producedNothing &&
+            error is! ApiException &&
+            server.connectionMode == ServerConnectionMode.mixed &&
+            server.relayConfigured) {
+          // The LAN route dropped before the first token. Flip to the other
+          // transport and retry once; the text stays empty, so this is safe.
+          retryTransport = true;
+          server.relayActive = !(server.relayActive ?? true);
+          _transportCheckedAt[server.id] = DateTime.now();
+          placeholder.error = null;
+        } else {
+          placeholder.error = error is ApiException
+              ? error.message
+              : friendlyNetworkError(error);
+          AppLog.instance.error(
+            'Ошибка генерации',
+            detail: '${placeholder.model}: ${placeholder.error}',
+          );
+          if (error is! ApiException) _serverOnline[server.id] = false;
+        }
       }
     } finally {
       generation.stop();
@@ -2108,6 +2506,21 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       );
       notifyListeners();
       if (keepAlive) await BackgroundKeepAlive.stop();
+    }
+
+    if ((retryTransport || retryAuth) && !_generation.isAborted(chat.id)) {
+      placeholder.error = null;
+      placeholder.streaming = false;
+      await _generate(
+        chat: chat,
+        server: server,
+        placeholder: placeholder,
+        isRegeneration: isRegeneration,
+        isContinuation: isContinuation,
+        continuationInstruction: continuationInstruction,
+        allowTransportRetry: retryTransport ? false : allowTransportRetry,
+        allowAuthRetry: retryAuth ? false : allowAuthRetry,
+      );
     }
   }
 

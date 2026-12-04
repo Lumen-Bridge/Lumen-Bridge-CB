@@ -139,6 +139,26 @@ class LmClient {
 
   http.Client get _http => _client ??= http.Client();
 
+  /// Checks whether the LAN address answers without switching transports.
+  /// Any HTTP response below 500 counts as reachable: a 401 still proves that
+  /// LM Studio is running, while a timeout or connection error means the app is
+  /// probably away from the local network.
+  Future<bool> probeLocal(ServerConfig server, {Duration? timeout}) async {
+    final base = server.lanBase;
+    if (base.isEmpty) return false;
+    final headers = <String, String>{};
+    final key = server.apiKey.trim();
+    if (key.isNotEmpty) headers['Authorization'] = 'Bearer $key';
+    try {
+      final response = await _http
+          .get(Uri.parse('$base/v1/models'), headers: headers)
+          .timeout(timeout ?? const Duration(milliseconds: 1500));
+      return response.statusCode < 500;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Wraps the shared client when this server uses E2E over the relay.
   http.Client _clientFor(ServerConfig server) {
     final base = _http;
