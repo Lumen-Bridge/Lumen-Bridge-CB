@@ -153,6 +153,11 @@ class LmClient {
       final response = await _http
           .get(Uri.parse('$base/v1/models'), headers: headers)
           .timeout(timeout ?? const Duration(milliseconds: 1500));
+      if (response.statusCode == 401 && key.isEmpty) {
+        // The LAN endpoint requires a token that only the agent knows how to
+        // inject; account profiles should use the relay route instead.
+        return false;
+      }
       return response.statusCode < 500;
     } catch (_) {
       return false;

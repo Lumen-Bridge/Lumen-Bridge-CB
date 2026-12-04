@@ -285,6 +285,8 @@ class L10n {
     'ID устройства': 'Device ID',
     'Ключ из devices в relay.json.': 'The key from devices in relay.json.',
     'Токен relay': 'Relay token',
+    'Токен обновляется аккаунтом relay.':
+        'The token is refreshed by the relay account.',
     'Отдельный токен relay. Не подставляется из токена плагина.':
         'A dedicated relay token. The plugin token is not used.',
     'Укажите ID устройства relay': 'Set the relay device ID',

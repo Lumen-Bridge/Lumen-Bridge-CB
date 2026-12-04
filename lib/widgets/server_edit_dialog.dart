@@ -96,6 +96,8 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
 
   bool get _relayEnabled => _mode != ServerConnectionMode.local;
 
+  bool get _accountLinked => (widget.server?.relayAccountId ?? '').isNotEmpty;
+
   String get _baseHost {
     var value = _url.text.trim();
     if (value.isEmpty) return '';
@@ -184,6 +186,7 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
     relayToken: _relayToken.text.trim(),
     relayE2e: _relayE2e,
     relayPublicKey: _relayPublicKey.text.trim(),
+    relayAccountId: widget.server?.relayAccountId ?? '',
     connectionMode: _mode,
   );
 
@@ -501,6 +504,7 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
                 controller: _relayUrl,
                 keyboardType: TextInputType.url,
                 autocorrect: false,
+                enabled: !_accountLinked,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
                   labelText: L10n.t('Адрес relay'),
@@ -514,6 +518,7 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
               TextField(
                 controller: _relayDevice,
                 autocorrect: false,
+                enabled: !_accountLinked,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
                   labelText: L10n.t('ID устройства'),
@@ -525,11 +530,15 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
               TextField(
                 controller: _relayToken,
                 obscureText: true,
+                enabled: !_accountLinked,
                 decoration: InputDecoration(
                   labelText: L10n.t('Токен relay'),
-                  helperText: L10n.t(
-                    'Отдельный токен relay. Не подставляется из токена плагина.',
-                  ),
+                  helperText: _accountLinked
+                      ? L10n.t('Токен обновляется аккаунтом relay.')
+                      : L10n.t(
+                          'Отдельный токен relay. Не подставляется из токена '
+                          'плагина.',
+                        ),
                 ),
               ),
               if (_relayToken.text.trim().isEmpty &&
