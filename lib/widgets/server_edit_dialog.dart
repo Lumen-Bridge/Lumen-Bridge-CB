@@ -705,9 +705,10 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
               subtitle: Text(
                 L10n.t(
                   'Модель вызывает инструменты плагина (файлы, команды). '
-                  'Нужен LM Studio 0.4+, API-токен и разрешение на серверы '
-                  'из mcp.json. Чат через мост и структурированный вывод '
-                  'при этом не используются.',
+                  'Нужен LM Studio 0.4+, API-токен, разрешение на серверы '
+                  'из mcp.json и запись lm-computer в mcp.json. Нативного '
+                  'плагина в Integrations для API недостаточно. Чат через '
+                  'мост и структурированный вывод при этом не используются.',
                 ),
               ),
             ),
@@ -717,8 +718,8 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
                 decoration: InputDecoration(
                   labelText: L10n.t('ID интеграции'),
                   helperText: L10n.t(
-                    'mcp/lm-computer — сервер из mcp.json. '
-                    'lmchat/lm-computer — нативный плагин.',
+                    'mcp/lm-computer — сервер из mcp.json, нужен для API. '
+                    'lmchat/lm-computer работает только в самом LM Studio.',
                   ),
                 ),
               ),

@@ -1214,6 +1214,14 @@ String _httpError(int code, String body) {
         'Укажите токен в настройках сервера.',
       );
     case 403:
+      if (detail.toLowerCase().contains('plugin')) {
+        return L10n.t(
+          'LM Studio запретила плагины (403). Включите в Server Settings '
+          '«Allow calling servers from mcp.json», разрешение плагинов у '
+          'API-токена, добавьте lm-computer в mcp.json и перезапустите '
+          'LM Studio. Нативного плагина в Integrations для API недостаточно.',
+        );
+      }
       return L10n.t('Доступ запрещён (403)');
     case 404:
       return L10n.t('Метод не найден (404). Возможно, LM Studio старше 0.4.0.');

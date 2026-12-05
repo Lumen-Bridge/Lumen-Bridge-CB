@@ -771,20 +771,23 @@ class L10n {
     'Работает только в локальной сети': 'Works on the local network only',
     'MCP-инструменты': 'MCP tools',
     'Модель вызывает инструменты плагина (файлы, команды). '
-            'Нужен LM Studio 0.4+, API-токен и разрешение на серверы '
-            'из mcp.json. Чат через мост и структурированный вывод '
-            'при этом не используются.':
+            'Нужен LM Studio 0.4+, API-токен, разрешение на серверы '
+            'из mcp.json и запись lm-computer в mcp.json. Нативного '
+            'плагина в Integrations для API недостаточно. Чат через '
+            'мост и структурированный вывод при этом не используются.':
         'The model can call plugin tools (files, commands). Requires '
-        'LM Studio 0.4+, an API token and permission for mcp.json '
-        'servers. Bridge chat and structured output are not used.',
+        'LM Studio 0.4+, an API token, permission for mcp.json servers and '
+        'an lm-computer entry in mcp.json. The native plugin in Integrations '
+        'is not enough for the API. Bridge chat and structured output are '
+        'not used.',
     'ID интеграции': 'Integration ID',
     'lmchat/lm-computer — плагин, mcp/lm-computer — сервер '
             'из mcp.json.':
-        'lmchat/lm-computer is the plugin, mcp/lm-computer a mcp.json server.',
-    'mcp/lm-computer — сервер из mcp.json. '
-            'lmchat/lm-computer — нативный плагин.':
-        'mcp/lm-computer is a mcp.json server, '
-        'lmchat/lm-computer the native plugin.',
+        'lmchat/lm-computer is the UI plugin, mcp/lm-computer a mcp.json server.',
+    'mcp/lm-computer — сервер из mcp.json, нужен для API. '
+            'lmchat/lm-computer работает только в самом LM Studio.':
+        'mcp/lm-computer is a mcp.json server and is required for the API. '
+        'lmchat/lm-computer works only inside LM Studio itself.',
     'Инструменты выполняет LM Studio, приложение только '
             'показывает ответ.':
         'LM Studio runs the tools; the app only shows the answer.',
@@ -935,6 +938,14 @@ class L10n {
         'Missing or invalid LM Studio API token (401). '
         'Set the token in the server settings.',
     'Доступ запрещён (403)': 'Access denied (403)',
+    'LM Studio запретила плагины (403). Включите в Server Settings '
+            '«Allow calling servers from mcp.json», разрешение плагинов у '
+            'API-токена, добавьте lm-computer в mcp.json и перезапустите '
+            'LM Studio. Нативного плагина в Integrations для API недостаточно.':
+        'LM Studio denied plugin use (403). Enable “Allow calling servers '
+        'from mcp.json”, grant plugin permission to the API token, add '
+        'lm-computer to mcp.json and restart LM Studio. The native plugin '
+        'in Integrations is not enough for the API.',
     'Метод не найден (404). Возможно, LM Studio старше 0.4.0.':
         'Endpoint not found (404). LM Studio may be older than 0.4.0.',
     'Сервер не присылал данных, пока готовил ответ. '
