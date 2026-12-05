@@ -262,6 +262,8 @@ class L10n {
     'Хранится для смешанного режима.': 'Kept for the mixed mode.',
     'Укажите адрес relay': 'Set the relay address',
     'Аккаунт relay': 'Relay account',
+    'Для профилей из аккаунта relay не требуется: агент подставляет токен на сервере. Нужен только для прямого доступа по LAN.': 'Not needed for relay account profiles: the agent injects the token on the server. Fill it only for direct LAN access.',
+    'Для relay-профиля не требуется: агент подставляет токен плагина на сервере. Заполните только для прямых запросов к плагину по LAN.': 'Not needed for a relay profile: the agent injects the plugin token on the server. Fill it only for direct plugin requests over LAN.',
     'Подключить сервер': 'Pair a server',
     'Введите код на сервере. Он действует {minutes} мин и срабатывает один раз.': 'Enter this code on the server. It is valid for {minutes} min and works once.',
     'Команда на сервере:': 'Command on the server:',

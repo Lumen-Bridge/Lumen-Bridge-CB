@@ -90,10 +90,10 @@ $env:LMCHAT_WINDOWS_PUBLISHER="<часть Subject сертификата>"
 Версия и build-номер задаются в `pubspec.yaml`:
 
 ```yaml
-version: 2.1.0+54
+version: 2.1.1+55
 ```
 
-Приложение сравнивает с текущей версией тег релиза (`v2.1.0`). Build-номер в
+Приложение сравнивает с текущей версией тег релиза (`v2.1.1`). Build-номер в
 сравнении обновлений не участвует, но нужен Android для установки новой сборки.
 
 ## Чек-лист релиза
@@ -106,7 +106,7 @@ version: 2.1.0+54
 5. Посчитать SHA-256:
 
    ```bash
-   sha256sum lm-chat-universal.apk lm-chat-setup-2.1.0.exe
+   sha256sum lm-chat-universal.apk lm-chat-setup-2.1.1.exe
    ```
 
 6. Создать тег `vX.Y.Z` и GitHub Release.
@@ -120,7 +120,7 @@ version: 2.1.0+54
    ```text
    SHA-256
    lm-chat-universal.apk  <хеш>
-   lm-chat-setup-2.1.0.exe  <хеш>
+   lm-chat-setup-2.1.1.exe  <хеш>
    ```
 
    Приложение использует `digest` из метаданных GitHub, а если его нет —

@@ -160,6 +160,14 @@ void main() {
     expect(find.text('Адрес плагина'), findsNothing);
     expect(find.text('Токен плагина'), findsOneWidget);
 
+    final addressField = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          (widget.decoration?.labelText?.startsWith('Адрес') ?? false),
+    );
+    await tester.enterText(addressField, 'http://192.168.1.100:1234');
+    await tester.pumpAndSettle();
+
     final tokenField = find.byWidgetPredicate(
       (widget) =>
           widget is TextField &&

@@ -52,6 +52,8 @@ class RelayDevice {
     this.access = 'owner',
     this.owner = '',
     this.sharedWith = const [],
+    this.apiKey = '',
+    this.pluginToken = '',
     this.localLMStudio = '',
     this.localBridge = '',
     this.localPlugin = '',
@@ -68,6 +70,8 @@ class RelayDevice {
   final String access;
   final String owner;
   final List<String> sharedWith;
+  final String apiKey;
+  final String pluginToken;
   final String localLMStudio;
   final String localBridge;
   final String localPlugin;
@@ -94,6 +98,8 @@ class RelayDevice {
       sharedWith:
           (json['shared_with'] as List?)?.whereType<String>().toList() ??
           const [],
+      apiKey: json['api_key']?.toString() ?? '',
+      pluginToken: json['plugin_token']?.toString() ?? '',
       localLMStudio: local['lmstudio']?.toString() ?? '',
       localBridge: local['bridge']?.toString() ?? '',
       localPlugin: local['plugin']?.toString() ?? '',

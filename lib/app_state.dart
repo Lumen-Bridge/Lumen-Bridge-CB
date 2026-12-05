@@ -881,6 +881,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
           baseUrl: device.localLMStudio,
           bridgeUrl: device.localBridge,
           pluginUrl: device.localPlugin,
+          apiKey: device.isOwner ? device.apiKey : '',
+          pluginToken: device.isOwner ? device.pluginToken : '',
           relayUrl: account.url,
           relayDevice: device.id,
           relayToken: accessToken,
@@ -905,6 +907,15 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       }
       if (device.localBridge.isNotEmpty) server.bridgeUrl = device.localBridge;
       if (device.localPlugin.isNotEmpty) server.pluginUrl = device.localPlugin;
+      if (device.isOwner) {
+        if (device.apiKey.isNotEmpty) server.apiKey = device.apiKey;
+        if (device.pluginToken.isNotEmpty) {
+          server.pluginToken = device.pluginToken;
+        }
+      }
+      server.connectionMode = device.isOwner && device.localLMStudio.isNotEmpty
+          ? ServerConnectionMode.mixed
+          : ServerConnectionMode.relay;
       if (device.e2ePublicKey.isNotEmpty) {
         server.relayE2e = true;
         server.relayPublicKey = device.e2ePublicKey;

@@ -13,7 +13,7 @@ class WelcomeScreen extends StatefulWidget {
 }
 
 class _WelcomeScreenState extends State<WelcomeScreen> {
-  final _url = TextEditingController(text: 'http://192.168.1.100:1234');
+  final _url = TextEditingController();
   final _key = TextEditingController();
   bool _busy = false;
   String? _error;
@@ -69,15 +69,6 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
   void _later() {
     final state = context.read<AppState>();
-    if (state.servers.isEmpty) {
-      final server = ServerConfig(
-        id: newId(),
-        name: 'LM Studio',
-        baseUrl: 'http://192.168.1.100:1234',
-      );
-      state.addServer(server);
-      state.setActiveServer(server.id);
-    }
     state.completeSetup();
   }
 

@@ -47,11 +47,7 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
   void initState() {
     super.initState();
     _name = TextEditingController(text: widget.server?.name ?? 'Мой ПК');
-    _url = TextEditingController(
-      text: widget.server?.baseUrl.isNotEmpty == true
-          ? widget.server!.baseUrl
-          : 'http://192.168.1.100:1234',
-    );
+    _url = TextEditingController(text: widget.server?.baseUrl ?? '');
     _key = TextEditingController(text: widget.server?.apiKey ?? '');
     _bridgeAddress = widget.server?.bridgeUrl.trim() ?? '';
     _bridgeEnabled = _bridgeAddress.isNotEmpty;
@@ -417,6 +413,14 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
               obscureText: true,
               decoration: InputDecoration(
                 labelText: L10n.t('API-токен (если включён)'),
+                helperText: _accountLinked
+                    ? L10n.t(
+                        'Для профилей из аккаунта relay не требуется: агент '
+                        'подставляет токен на сервере. Нужен только для '
+                        'прямого доступа по LAN.',
+                      )
+                    : null,
+                helperMaxLines: 3,
               ),
             ),
             const SizedBox(height: 12),
@@ -437,7 +441,13 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
               obscureText: true,
               decoration: InputDecoration(
                 labelText: L10n.t('Токен плагина'),
-                helperText: _derivedPluginUrl.isEmpty
+                helperText: _accountLinked
+                    ? L10n.t(
+                        'Для relay-профиля не требуется: агент подставляет '
+                        'токен плагина на сервере. Заполните только для '
+                        'прямых запросов к плагину по LAN.',
+                      )
+                    : _derivedPluginUrl.isEmpty
                     ? L10n.t(
                         'Из ~/.config/lm-computer/token.txt. '
                         'Сначала укажите адрес сервера.',
@@ -447,6 +457,7 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
                         'и моста. Адрес: {url}',
                         {'url': _derivedPluginUrl},
                       ),
+                helperMaxLines: 3,
               ),
             ),
             const SizedBox(height: 16),

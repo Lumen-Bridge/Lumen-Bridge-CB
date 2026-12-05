@@ -11,10 +11,14 @@ void main() {
       'access': 'owner',
       'owner': 'alice',
       'shared_with': ['bob'],
+      'api_key': 'lm-key',
+      'plugin_token': 'plugin-token',
     });
     expect(owner.isOwner, isTrue);
     expect(owner.owner, 'alice');
     expect(owner.sharedWith, ['bob']);
+    expect(owner.apiKey, 'lm-key');
+    expect(owner.pluginToken, 'plugin-token');
 
     final shared = RelayDevice.fromJson({
       'id': 'home-pc',
