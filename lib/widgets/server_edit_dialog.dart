@@ -98,6 +98,15 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
 
   bool get _accountLinked => (widget.server?.relayAccountId ?? '').isNotEmpty;
 
+  RelayAccount? get _linkedAccount {
+    if (!_accountLinked) return null;
+    final id = widget.server?.relayAccountId ?? '';
+    for (final account in context.read<AppState>().data.relayAccounts) {
+      if (account.id == id) return account;
+    }
+    return null;
+  }
+
   String get _baseHost {
     var value = _url.text.trim();
     if (value.isEmpty) return '';
@@ -499,12 +508,19 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
                 ),
               ),
             ),
-            if (_relayEnabled) ...[
+            if (_relayEnabled && _accountLinked)
+              _LinkedRelayCard(
+                account: _linkedAccount,
+                relayUrl: _relayUrl.text.trim(),
+                deviceId: _relayDevice.text.trim(),
+                e2e: _relayE2e,
+                scheme: scheme,
+              ),
+            if (_relayEnabled && !_accountLinked) ...[
               TextField(
                 controller: _relayUrl,
                 keyboardType: TextInputType.url,
                 autocorrect: false,
-                enabled: !_accountLinked,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
                   labelText: L10n.t('Адрес relay'),
@@ -518,7 +534,6 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
               TextField(
                 controller: _relayDevice,
                 autocorrect: false,
-                enabled: !_accountLinked,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
                   labelText: L10n.t('ID устройства'),
@@ -530,15 +545,12 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
               TextField(
                 controller: _relayToken,
                 obscureText: true,
-                enabled: !_accountLinked,
                 decoration: InputDecoration(
                   labelText: L10n.t('Токен relay'),
-                  helperText: _accountLinked
-                      ? L10n.t('Токен обновляется аккаунтом relay.')
-                      : L10n.t(
-                          'Отдельный токен relay. Не подставляется из токена '
-                          'плагина.',
-                        ),
+                  helperText: L10n.t(
+                    'Отдельный токен relay. Не подставляется из токена '
+                    'плагина.',
+                  ),
                 ),
               ),
               if (_relayToken.text.trim().isEmpty &&
@@ -773,4 +785,100 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
       ],
     );
   }
+}
+
+class _LinkedRelayCard extends StatelessWidget {
+  const _LinkedRelayCard({
+    required this.account,
+    required this.relayUrl,
+    required this.deviceId,
+    required this.e2e,
+    required this.scheme,
+  });
+
+  final RelayAccount? account;
+  final String relayUrl;
+  final String deviceId;
+  final bool e2e;
+  final ColorScheme scheme;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = account == null
+        ? L10n.t('Аккаунт relay')
+        : (account!.displayName.trim().isNotEmpty
+              ? account!.displayName.trim()
+              : account!.username);
+    final url = (account?.normalizedUrl.isNotEmpty ?? false)
+        ? account!.normalizedUrl
+        : relayUrl;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.link_rounded, size: 18, color: scheme.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  name,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Text(
+                L10n.t('аккаунт relay'),
+                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            L10n.t(
+              'Адрес, ID устройства, токен и E2E-ключ обновляются '
+              'автоматически из аккаунта. Ручные поля нужны только для '
+              'подключения без аккаунта.',
+            ),
+            style: TextStyle(
+              fontSize: 11.5,
+              color: scheme.onSurfaceVariant,
+              height: 1.35,
+            ),
+          ),
+          if (url.isNotEmpty) _detail(L10n.t('Relay'), url),
+          if (deviceId.isNotEmpty) _detail(L10n.t('Устройство'), deviceId),
+          _detail('E2E', e2e ? L10n.t('включено') : L10n.t('выключено')),
+        ],
+      ),
+    );
+  }
+
+  Widget _detail(String label, String value) => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 92,
+          child: Text(
+            label,
+            style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
+          ),
+        ),
+        Expanded(
+          child: SelectableText(value, style: const TextStyle(fontSize: 12)),
+        ),
+      ],
+    ),
+  );
 }

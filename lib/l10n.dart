@@ -262,6 +262,9 @@ class L10n {
     'Хранится для смешанного режима.': 'Kept for the mixed mode.',
     'Укажите адрес relay': 'Set the relay address',
     'Аккаунт relay': 'Relay account',
+    'аккаунт relay': 'relay account',
+    'Устройство': 'Device',
+    'Адрес, ID устройства, токен и E2E-ключ обновляются автоматически из аккаунта. Ручные поля нужны только для подключения без аккаунта.': 'The address, device ID, token and E2E key are updated automatically from the account. Manual fields are only needed without an account.',
     'Добавить аккаунт relay': 'Add relay account',
     'Аккаунты не добавлены': 'No accounts yet',
     'Войдите в аккаунт relay, и устройства появятся автоматически.':
