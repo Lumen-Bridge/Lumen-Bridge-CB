@@ -1,3 +1,3 @@
 /// Version shown in the UI. Keep in sync with `version:` in `pubspec.yaml`;
 /// the updater reads the real version from the platform at runtime.
-const String appVersionLabel = '2.0.4';
+const String appVersionLabel = '2.1.0';

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../app_state.dart';
@@ -1106,6 +1107,31 @@ class _ServerTile extends StatelessWidget {
                           ),
                         ),
                       ],
+                      if (server.relayAccountId.isNotEmpty) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: scheme.secondary.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            server.relayAccess == 'shared'
+                                ? (server.relayOwner.isEmpty
+                                      ? 'общий'
+                                      : 'общий · ${server.relayOwner}')
+                                : 'аккаунт',
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: scheme.secondary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 2),
@@ -1257,6 +1283,78 @@ class _RelayAccountTile extends StatelessWidget {
       );
   }
 
+  Future<void> _pairingCode(BuildContext context) async {
+    final state = context.read<AppState>();
+    try {
+      final pairing = await state.createPairingCode(account);
+      if (!context.mounted) return;
+      final relay = pairing.relayUrl.isNotEmpty
+          ? pairing.relayUrl
+          : account.normalizedUrl;
+      final minutes = pairing.expiresAt
+          .difference(DateTime.now())
+          .inMinutes
+          .clamp(0, 10);
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Подключить сервер'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                L10n.tf(
+                  'Введите код на сервере. Он действует {minutes} мин и '
+                  'срабатывает один раз.',
+                  {'minutes': minutes},
+                ),
+                style: const TextStyle(fontSize: 13),
+              ),
+              const SizedBox(height: 14),
+              SelectableText(
+                pairing.code,
+                style: const TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 2,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                L10n.t('Команда на сервере:'),
+                style: const TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 4),
+              SelectableText(
+                'lm-relay-agent enroll --relay $relay --code ${pairing.code}',
+                style: const TextStyle(fontSize: 11.5),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: pairing.code));
+                Navigator.pop(dialogContext);
+              },
+              child: const Text('Скопировать'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Закрыть'),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
+
   Future<void> _remove(BuildContext context) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -1310,13 +1408,19 @@ class _RelayAccountTile extends StatelessWidget {
         ),
         trailing: PopupMenuButton<String>(
           onSelected: (value) {
-            if (value == 'sync') {
+            if (value == 'pair') {
+              _pairingCode(context);
+            } else if (value == 'sync') {
               _sync(context);
             } else if (value == 'remove') {
               _remove(context);
             }
           },
           itemBuilder: (_) => [
+            PopupMenuItem(
+              value: 'pair',
+              child: Text(L10n.t('Подключить сервер')),
+            ),
             PopupMenuItem(
               value: 'sync',
               child: Text(L10n.t('Обновить устройства')),

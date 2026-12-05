@@ -214,7 +214,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// scroll to the newest text.
   int resumedTick = 0;
 
-  List<ServerConfig> get servers => data.servers;
+  List<ServerConfig> get servers => data.servers
+      .where((server) => !server.relayAccessLost)
+      .toList(growable: false);
 
   List<ChatSession> get chats {
     final list = [...data.chats];
@@ -430,10 +432,14 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   ServerConfig? get activeServer {
     final id = data.activeServerId;
+    if (id == disconnectedServerId) return null;
+    final visible = servers;
     if (id == null) {
-      return data.servers.isNotEmpty ? data.servers.first : null;
+      return visible.isNotEmpty ? visible.first : null;
     }
-    return serverById(id);
+    final server = serverById(id);
+    if (server != null && !server.relayAccessLost) return server;
+    return visible.isNotEmpty ? visible.first : null;
   }
 
   /// An empty [AppData.activeServerId] is the explicit "disconnected" state.
@@ -747,6 +753,31 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  /// Issues a one-time server pairing code for an account.
+  Future<RelayPairingCode> createPairingCode(RelayAccount account) async {
+    final refreshToken =
+        await _store.secretStore.readSecret(_relayRefreshKey(account.id)) ?? '';
+    if (refreshToken.isEmpty) {
+      throw const RelayAuthException(
+        'Сессия relay не найдена. Войдите в аккаунт заново.',
+      );
+    }
+    final client = RelayAuthClient(account.url);
+    try {
+      final session = await client.refresh(refreshToken);
+      await _store.secretStore.writeSecret(
+        _relayRefreshKey(account.id),
+        session.refreshToken,
+      );
+      _relayAccessExpiry[account.id] = session.accessExpiresAt;
+      final pairing = await client.pairingCode(session.accessToken);
+      _store.markSecretsDirty();
+      return pairing;
+    } finally {
+      client.close();
+    }
+  }
+
   /// Best-effort refresh of all accounts after launch.
   Future<void> refreshRelayAccounts() async {
     for (final account in List.of(data.relayAccounts)) {
@@ -822,7 +853,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     List<RelayDevice> devices,
   ) {
     final relayUrl = account.normalizedUrl.toLowerCase();
+    final accessible = <String>{};
     for (final device in devices) {
+      accessible.add(device.id);
       ServerConfig? server;
       for (final candidate in data.servers) {
         if (candidate.relayAccountId == account.id &&
@@ -852,6 +885,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
           relayDevice: device.id,
           relayToken: accessToken,
           relayAccountId: account.id,
+          relayAccess: device.isOwner ? 'owner' : 'shared',
+          relayOwner: device.owner,
           connectionMode: ServerConnectionMode.mixed,
         );
         data.servers.add(server);
@@ -860,6 +895,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       server.relayDevice = device.id;
       server.relayToken = accessToken;
       server.relayAccountId = account.id;
+      server.relayAccess = device.isOwner ? 'owner' : 'shared';
+      server.relayOwner = device.owner;
+      server.relayAccessLost = false;
       server.connectionMode = ServerConnectionMode.mixed;
       server.relayActive = null;
       if (device.localLMStudio.isNotEmpty) {
@@ -878,9 +916,20 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         server.name = device.name;
       }
     }
-    data.activeServerId ??= data.servers.isNotEmpty
-        ? data.servers.first.id
-        : null;
+    for (final server in data.servers) {
+      if (server.relayAccountId == account.id &&
+          !accessible.contains(server.relayDevice)) {
+        server.relayAccessLost = true;
+      }
+    }
+    if (data.activeServerId != null) {
+      final active = serverById(data.activeServerId);
+      if (active != null && active.relayAccessLost) {
+        final visible = servers;
+        data.activeServerId = visible.isNotEmpty ? visible.first.id : null;
+      }
+    }
+    data.activeServerId ??= servers.isNotEmpty ? servers.first.id : null;
   }
 
   void setActiveServer(String id) {

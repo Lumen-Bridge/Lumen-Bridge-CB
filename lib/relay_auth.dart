@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 class RelayAuthException implements Exception {
-  RelayAuthException(this.message, {this.statusCode});
+  const RelayAuthException(this.message, {this.statusCode});
 
   final String message;
   final int? statusCode;
@@ -49,6 +49,9 @@ class RelayDevice {
     required this.name,
     required this.online,
     this.streams = 0,
+    this.access = 'owner',
+    this.owner = '',
+    this.sharedWith = const [],
     this.localLMStudio = '',
     this.localBridge = '',
     this.localPlugin = '',
@@ -62,6 +65,9 @@ class RelayDevice {
   final String name;
   final bool online;
   final int streams;
+  final String access;
+  final String owner;
+  final List<String> sharedWith;
   final String localLMStudio;
   final String localBridge;
   final String localPlugin;
@@ -69,6 +75,8 @@ class RelayDevice {
   final List<String> services;
   final String agentVersion;
   final int lastSeenAt;
+
+  bool get isOwner => access == 'owner';
 
   factory RelayDevice.fromJson(Map<String, dynamic> json) {
     final local = json['local'] is Map
@@ -81,6 +89,11 @@ class RelayDevice {
           : json['name'].toString().trim(),
       online: json['online'] == true,
       streams: (json['streams'] as num?)?.toInt() ?? 0,
+      access: json['access']?.toString() ?? 'owner',
+      owner: json['owner']?.toString() ?? '',
+      sharedWith:
+          (json['shared_with'] as List?)?.whereType<String>().toList() ??
+          const [],
       localLMStudio: local['lmstudio']?.toString() ?? '',
       localBridge: local['bridge']?.toString() ?? '',
       localPlugin: local['plugin']?.toString() ?? '',
@@ -91,6 +104,18 @@ class RelayDevice {
       lastSeenAt: (json['last_seen_at'] as num?)?.toInt() ?? 0,
     );
   }
+}
+
+class RelayPairingCode {
+  const RelayPairingCode({
+    required this.code,
+    required this.expiresAt,
+    this.relayUrl = '',
+  });
+
+  final String code;
+  final DateTime expiresAt;
+  final String relayUrl;
 }
 
 /// Client for the relay account API (`/api/auth/*`).
@@ -149,6 +174,36 @@ class RelayAuthClient {
       );
     }
     return _session(json);
+  }
+
+  Future<RelayPairingCode> pairingCode(String accessToken) async {
+    final response = await _client
+        .post(
+          _uri('pairing'),
+          headers: {
+            'Authorization': 'Bearer $accessToken',
+            'Content-Type': 'application/json',
+          },
+          body: '{}',
+        )
+        .timeout(_timeout);
+    final json = _decode(response);
+    if (response.statusCode != 200 || json['ok'] != true) {
+      throw RelayAuthException(
+        _error(json, response.statusCode),
+        statusCode: response.statusCode,
+      );
+    }
+    final code = json['code']?.toString() ?? '';
+    final expires = (json['expires_at'] as num?)?.toInt() ?? 0;
+    if (code.isEmpty || expires <= 0) {
+      throw const RelayAuthException('Relay не выдал код привязки');
+    }
+    return RelayPairingCode(
+      code: code,
+      expiresAt: DateTime.fromMillisecondsSinceEpoch(expires),
+      relayUrl: json['relay_url']?.toString() ?? '',
+    );
   }
 
   Future<List<RelayDevice>> devices(String accessToken) async {

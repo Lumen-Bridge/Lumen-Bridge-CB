@@ -365,6 +365,9 @@ class ServerConfig {
     this.relayE2e = false,
     this.relayPublicKey = '',
     this.relayAccountId = '',
+    this.relayAccess = 'owner',
+    this.relayOwner = '',
+    this.relayAccessLost = false,
     this.connectionMode = ServerConnectionMode.mixed,
   });
 
@@ -401,6 +404,16 @@ class ServerConfig {
 
   /// Relay account that issued [relayToken]. Empty for legacy manual tokens.
   String relayAccountId;
+
+  /// `owner`, `shared` or `manual` for servers created outside an account.
+  String relayAccess;
+
+  /// Username of the server owner when [relayAccess] is shared.
+  String relayOwner;
+
+  /// The account still has this profile, but the relay no longer grants access.
+  /// Such servers stay in storage for old chats but are hidden from pickers.
+  bool relayAccessLost;
 
   /// How the app reaches the server: LAN only, relay only, or LAN with
   /// automatic relay fallback.
@@ -730,6 +743,9 @@ class ServerConfig {
       'relayPublicKey': relayPublicKey.trim(),
     if (relayAccountId.trim().isNotEmpty)
       'relayAccountId': relayAccountId.trim(),
+    if (relayAccess != 'owner') 'relayAccess': relayAccess,
+    if (relayOwner.trim().isNotEmpty) 'relayOwner': relayOwner.trim(),
+    if (relayAccessLost) 'relayAccessLost': true,
     'connectionMode': connectionMode.name,
   };
 
@@ -762,6 +778,9 @@ class ServerConfig {
       relayE2e: json['relayE2e'] as bool? ?? false,
       relayPublicKey: json['relayPublicKey'] as String? ?? '',
       relayAccountId: json['relayAccountId'] as String? ?? '',
+      relayAccess: json['relayAccess'] as String? ?? 'owner',
+      relayOwner: json['relayOwner'] as String? ?? '',
+      relayAccessLost: json['relayAccessLost'] as bool? ?? false,
       connectionMode: mode,
     );
   }
@@ -784,6 +803,9 @@ class ServerConfig {
     relayE2e: relayE2e,
     relayPublicKey: relayPublicKey,
     relayAccountId: relayAccountId,
+    relayAccess: relayAccess,
+    relayOwner: relayOwner,
+    relayAccessLost: relayAccessLost,
     connectionMode: connectionMode,
   );
 }
