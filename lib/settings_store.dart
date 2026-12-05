@@ -43,6 +43,14 @@ class SettingsStore {
     _saveAndNotify();
   }
 
+  /// Drops the "default preset" marker while keeping the current launch
+  /// settings, so new chats behave exactly as before.
+  void clearDefaultLaunchPreset() {
+    if (data.defaultLaunchPresetId.isEmpty) return;
+    data.defaultLaunchPresetId = '';
+    _saveAndNotify();
+  }
+
   void setBackgroundGeneration(bool value) {
     data.backgroundGeneration = value;
     _saveAndNotify();

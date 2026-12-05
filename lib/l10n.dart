@@ -418,6 +418,8 @@ class L10n {
     '«{name}» назначен по умолчанию': '“{name}” is now the default',
     'По умолчанию': 'Set as default',
     'По умолчанию для новых чатов': 'Default for new chats',
+    'Снять по умолчанию': 'Remove default',
+    '«{name}» больше не по умолчанию': '“{name}” is no longer the default',
     'пресет: {name}': 'preset: {name}',
     'Настройте параметры ниже и сохраните их как пресет — потом его можно применить в один тап.': 'Adjust the options below and save them as a preset to apply it in one tap.',
     'Параметры чата': 'Chat parameters',

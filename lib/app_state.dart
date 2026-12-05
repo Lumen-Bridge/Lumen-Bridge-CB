@@ -1447,6 +1447,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   void setDefaultLaunchPreset(LaunchPreset preset) =>
       _settings.updateDefaultLaunch(preset.settings, presetId: preset.id);
 
+  /// Removes the default marker without changing the launch settings.
+  void clearDefaultLaunchPreset() => _settings.clearDefaultLaunchPreset();
+
   void completeSetup() => _settings.completeSetup();
 
   void setBackgroundGeneration(bool value) =>

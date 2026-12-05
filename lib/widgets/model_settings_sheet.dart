@@ -208,6 +208,19 @@ class _ModelSettingsSheetState extends State<_ModelSettingsSheet> {
       );
   }
 
+  void _clearPresetDefault(LaunchPreset preset) {
+    context.read<AppState>().clearDefaultLaunchPreset();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            L10n.tf('«{name}» больше не по умолчанию', {'name': preset.name}),
+          ),
+        ),
+      );
+  }
+
   LmModelInfo? get _info {
     if (widget.defaults) return null;
     final state = context.read<AppState>();
@@ -489,26 +502,40 @@ class _ModelSettingsSheetState extends State<_ModelSettingsSheet> {
                       Padding(
                         padding: const EdgeInsets.only(
                           left: 8,
-                          right: 8,
-                          top: 6,
+                          right: 4,
+                          top: 4,
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.star_rounded,
-                              size: 15,
+                        child: InputChip(
+                          avatar: Icon(
+                            Icons.star_rounded,
+                            size: 15,
+                            color: scheme.primary,
+                          ),
+                          label: Text(
+                            'По умолчанию для новых чатов',
+                            style: TextStyle(
+                              fontSize: 11.5,
                               color: scheme.primary,
                             ),
-                            const SizedBox(width: 5),
-                            Text(
-                              'По умолчанию для новых чатов',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: scheme.primary,
-                              ),
-                            ),
-                          ],
+                          ),
+                          onDeleted: () => _clearPresetDefault(selectedPreset),
+                          deleteIcon: Icon(
+                            Icons.close_rounded,
+                            size: 14,
+                            color: scheme.primary,
+                          ),
+                          deleteButtonTooltipMessage: L10n.t(
+                            'Снять по умолчанию',
+                          ),
+                          backgroundColor: scheme.primary.withValues(
+                            alpha: 0.08,
+                          ),
+                          side: BorderSide(
+                            color: scheme.primary.withValues(alpha: 0.35),
+                          ),
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
                         ),
                       ),
                     TextButton.icon(

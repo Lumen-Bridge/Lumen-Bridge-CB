@@ -125,6 +125,20 @@ void main() {
     expect(state.data.defaultLaunch, _quality);
   });
 
+  test('the default marker can be removed without changing settings', () {
+    final state = AppState();
+    addTearDown(state.dispose);
+    final preset = state.addLaunchPreset('Качество', _quality);
+    state.setDefaultLaunchPreset(preset);
+
+    state.clearDefaultLaunchPreset();
+
+    expect(state.data.defaultLaunchPresetId, isEmpty);
+    expect(state.data.launchPresets, hasLength(1));
+    expect(state.data.defaultLaunch, _quality);
+    expect(state.newChat().launch, _quality);
+  });
+
   testWidgets('launch sheet edits batch and parallel settings', (tester) async {
     tester.view.physicalSize = const Size(1280, 1000);
     tester.view.devicePixelRatio = 1;
@@ -231,6 +245,53 @@ void main() {
     expect(find.text('По умолчанию для новых чатов'), findsOneWidget);
 
     // Let the confirmation snackbar timer finish.
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('the default badge can be dismissed from the launch sheet', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final state = AppState();
+    addTearDown(state.dispose);
+    final preset = state.addLaunchPreset('Качество', _quality);
+    state.setDefaultLaunchPreset(preset);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>.value(
+        value: state,
+        child: MaterialApp(
+          theme: buildTheme(Brightness.dark),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => showModelSettings(context, defaults: true),
+                  child: const Text('открыть'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('открыть'));
+    await tester.pumpAndSettle();
+    expect(find.text('По умолчанию для новых чатов'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Снять по умолчанию'));
+    await tester.pumpAndSettle();
+
+    expect(state.data.defaultLaunchPresetId, isEmpty);
+    expect(state.data.launchPresets, hasLength(1));
+    expect(state.data.defaultLaunch, _quality);
+    expect(find.text('По умолчанию для новых чатов'), findsNothing);
+
     await tester.pump(const Duration(seconds: 5));
   });
 }
