@@ -90,11 +90,16 @@ $env:LMCHAT_WINDOWS_PUBLISHER="<часть Subject сертификата>"
 Версия и build-номер задаются в `pubspec.yaml`:
 
 ```yaml
-version: 2.1.1+55
+version: 2.1.2+5000
 ```
 
-Приложение сравнивает с текущей версией тег релиза (`v2.1.1`). Build-номер в
+Приложение сравнивает с текущей версией тег релиза (`v2.1.2`). Build-номер в
 сравнении обновлений не участвует, но нужен Android для установки новой сборки.
+
+В `android/gradle.properties` включено `force-version-code-ignoring-abi=true`:
+universal и split APK используют один `versionCode`. Без этого split-сборки
+получают `1000 × ABI + build`, и universal-APK воспринимается как понижение
+версии — установщик пишет «Пакет недействителен».
 
 ## Чек-лист релиза
 
@@ -106,7 +111,7 @@ version: 2.1.1+55
 5. Посчитать SHA-256:
 
    ```bash
-   sha256sum lm-chat-universal.apk lm-chat-setup-2.1.1.exe
+   sha256sum lm-chat-universal.apk lm-chat-setup-2.1.2.exe
    ```
 
 6. Создать тег `vX.Y.Z` и GitHub Release.
@@ -120,7 +125,7 @@ version: 2.1.1+55
    ```text
    SHA-256
    lm-chat-universal.apk  <хеш>
-   lm-chat-setup-2.1.1.exe  <хеш>
+   lm-chat-setup-2.1.2.exe  <хеш>
    ```
 
    Приложение использует `digest` из метаданных GitHub, а если его нет —

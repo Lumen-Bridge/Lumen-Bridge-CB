@@ -580,6 +580,11 @@ flutter build apk --release --split-per-abi
 - `app-armeabi-v7a-release.apk` — старые 32-битные устройства (~16 МБ);
 - `app-x86_64-release.apk` — эмуляторы.
 
+В `android/gradle.properties` включено `force-version-code-ignoring-abi=true`,
+поэтому universal и split APK имеют одинаковый `versionCode`. Иначе universal
+не устанавливается поверх ранее установленного split: Android считает это
+понижением версии и показывает «Пакет недействителен».
+
 Копии готовых файлов лежат в `dist/`.
 
 Установка на телефон:
@@ -633,7 +638,7 @@ flutter build windows --release
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" "installer\lm_chat.iss"
 ```
 
-Результат: `dist/lm-chat-setup-2.1.1.exe`.
+Результат: `dist/lm-chat-setup-2.1.2.exe`.
 
 - Устанавливается только для текущего пользователя, без UAC, в
   `%LOCALAPPDATA%\Programs\LM Chat`.
