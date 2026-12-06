@@ -19,7 +19,7 @@ void main() {
     state.data.relayAccounts.add(
       const RelayAccount(
         id: 'account-1',
-        url: 'https://lm.shorkey.online',
+        url: 'https://lm.spe4naz.online',
         username: 'admin',
       ),
     );
@@ -27,7 +27,7 @@ void main() {
       id: 'server',
       name: 'Мой ПК',
       baseUrl: 'http://192.168.1.50:1234',
-      relayUrl: 'https://lm.shorkey.online',
+      relayUrl: 'https://lm.spe4naz.online',
       relayDevice: 'home-pc',
       relayToken: 'legacy-token',
       relayAccountId: 'account-1',
