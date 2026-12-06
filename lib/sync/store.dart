@@ -20,6 +20,54 @@ class SyncSettings {
   );
 }
 
+/// State of the relay-backed chat sync for one account.
+class RelaySyncState {
+  RelaySyncState();
+
+  bool enabled = false;
+  String accountId = '';
+  int cursor = 0;
+  DateTime? lastSync;
+  String? lastError;
+
+  /// Last local chat revision (milliseconds) that was pushed.
+  final Map<String, int> synced = {};
+
+  /// Attachment ids already uploaded from this device.
+  final Set<String> uploadedBlobs = {};
+
+  Map<String, dynamic> toJson() => {
+    'enabled': enabled,
+    'accountId': accountId,
+    'cursor': cursor,
+    if (lastSync != null) 'lastSync': lastSync!.toIso8601String(),
+    if (lastError != null) 'lastError': lastError,
+    'synced': synced,
+    'uploadedBlobs': uploadedBlobs.toList(),
+  };
+
+  factory RelaySyncState.fromJson(Map<String, dynamic> json) {
+    final state = RelaySyncState()
+      ..enabled = json['enabled'] == true
+      ..accountId = json['accountId']?.toString() ?? ''
+      ..cursor = (json['cursor'] as num?)?.toInt() ?? 0
+      ..lastSync = DateTime.tryParse(json['lastSync']?.toString() ?? '')
+      ..lastError = json['lastError']?.toString();
+    final synced = json['synced'];
+    if (synced is Map) {
+      for (final entry in synced.entries) {
+        final value = (entry.value as num?)?.toInt();
+        if (value != null) state.synced[entry.key.toString()] = value;
+      }
+    }
+    final blobs = json['uploadedBlobs'];
+    if (blobs is List) {
+      state.uploadedBlobs.addAll(blobs.whereType<String>());
+    }
+    return state;
+  }
+}
+
 class SyncStore {
   SyncStore({Future<Directory> Function()? directory, SecretStore? secretStore})
     : _directoryOverride = directory,
@@ -33,11 +81,13 @@ class SyncStore {
   late Directory directory;
   SyncIdentity? identity;
   SyncSettings settings = SyncSettings();
+  RelaySyncState relay = RelaySyncState();
   final Map<String, SyncPeer> peers = {};
 
   File get _identityFile => File('${directory.path}/identity.json');
   File get _settingsFile => File('${directory.path}/settings.json');
   File get _peersFile => File('${directory.path}/peers.json');
+  File get _relayFile => File('${directory.path}/relay.json');
 
   Future<void> load() async {
     final base =
@@ -111,6 +161,16 @@ class SyncStore {
         // Ignore a damaged peer list; pairing can be repeated.
       }
     }
+    if (await _relayFile.exists()) {
+      try {
+        final json = jsonDecode(await _relayFile.readAsString());
+        if (json is Map<String, dynamic>) {
+          relay = RelaySyncState.fromJson(json);
+        }
+      } catch (_) {
+        relay = RelaySyncState();
+      }
+    }
   }
 
   Future<SyncIdentity> ensureIdentity() async {
@@ -155,6 +215,22 @@ class SyncStore {
       jsonEncode({'peers': peers.values.map((peer) => peer.toJson()).toList()}),
     );
   }
+
+  Future<void> saveRelay() async {
+    await _write(_relayFile, jsonEncode(relay.toJson()));
+  }
+
+  static String _relayKeySecret(String accountId) =>
+      'sync.accountKey.$accountId';
+
+  Future<String?> readRelayKey(String accountId) =>
+      _secretStore.readSecret(_relayKeySecret(accountId));
+
+  Future<void> writeRelayKey(String accountId, String value) =>
+      _secretStore.writeSecret(_relayKeySecret(accountId), value);
+
+  Future<void> deleteRelayKey(String accountId) =>
+      _secretStore.deleteSecret(_relayKeySecret(accountId));
 
   Future<void> _write(File file, String content) async {
     final temp = File('${file.path}.tmp');

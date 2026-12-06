@@ -269,6 +269,7 @@ class L10n {
     'Команда на сервере:': 'Command on the server:',
     'общий': 'shared',
     'аккаунт': 'account',
+    'Аккаунт': 'Account',
     'аккаунт relay': 'relay account',
     'Устройство': 'Device',
     'Адрес, ID устройства, токен и E2E-ключ обновляются автоматически из аккаунта. Ручные поля нужны только для подключения без аккаунта.': 'The address, device ID, token and E2E key are updated automatically from the account. Manual fields are only needed without an account.',
@@ -1102,6 +1103,14 @@ class L10n {
     'Введите этот адрес на втором устройстве:':
         'Enter this address on the other device:',
     'Синхронизация': 'Synchronization',
+    'Синхронизация чатов': 'Chat synchronization',
+    'По локальной сети или через relay, с E2E':
+        'Over the local network or through relay, with E2E',
+    'По локальной сети: чаты и серверы без токенов. '
+            'Через relay: чаты, вложения и удаления в '
+            'зашифрованном виде.':
+        'Over the local network: chats and servers without tokens. '
+        'Through relay: chats, attachments and deletions encrypted.',
     'Синхронизация по локальной сети': 'LAN synchronization',
     'Чаты и серверы между устройствами в одной сети':
         'Chats and servers between devices on the same network',
@@ -1125,6 +1134,27 @@ class L10n {
             'сопряжении сравните 8 цифр на двух экранах.':
         'Both apps must be open on the same network. On the first '
         'pairing, compare the 8 digits on both screens.',
+    'Синхронизация через relay': 'Relay synchronization',
+    'Сначала добавьте relay-аккаунт': 'Add a relay account first',
+    'Чаты и вложения E2E между устройствами аккаунта':
+        'E2E chats and attachments between account devices',
+    'Сейчас': 'Now',
+    'Ключ ещё не пришёл. Откройте LM Chat на другом устройстве этого '
+            'аккаунта — оно передаст ключ автоматически.':
+        'The key has not arrived yet. Open LM Chat on another device of this '
+        'account — it will transfer the key automatically.',
+    'Ключ восстановления': 'Recovery key',
+    'Ввести ключ': 'Enter key',
+    'Вставьте ключ восстановления': 'Paste the recovery key',
+    'Сохраните ключ в надёжном месте. Он нужен, если все устройства '
+            'потеряны.':
+        'Keep the key in a safe place. It is needed if all devices are lost.',
+    'Отключить устройство?': 'Disconnect device?',
+    'Отключить устройство': 'Disconnect device',
+    '«{name}» больше не будет получать новые ключи и чаты. Уже скачанная '
+            'копия останется на устройстве.':
+        '«{name}» will no longer receive new keys and chats. The copy it '
+        'already downloaded stays on the device.',
     'Ветка: {title}': 'Branch: {title}',
     'Создать ветку': 'Create branch',
     'Ветка создана': 'Branch created',

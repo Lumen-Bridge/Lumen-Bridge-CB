@@ -29,6 +29,7 @@ import 'settings_store.dart';
 import 'sync/bundle.dart';
 import 'sync/crypto.dart';
 import 'sync/merge.dart';
+import 'sync/relay_sync.dart';
 import 'sync/service.dart';
 
 part 'app_state_transfer.dart';
@@ -135,11 +136,17 @@ class ContextUsage {
 const int _maxImportBytes = 32 * 1024 * 1024;
 
 class RelayAccountResult {
-  const RelayAccountResult({this.account, this.devices = 0, this.error});
+  const RelayAccountResult({
+    this.account,
+    this.devices = 0,
+    this.error,
+    this.accessToken,
+  });
 
   final RelayAccount? account;
   final int devices;
   final String? error;
+  final String? accessToken;
 
   bool get ok => error == null;
 }
@@ -184,11 +191,29 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// Access-token expiry per relay account, kept only in memory.
   final Map<String, DateTime> _relayAccessExpiry = {};
 
+  /// Access tokens obtained by the relay chat sync, kept only in memory.
+  final Map<String, String> _relaySyncTokens = {};
+  final Map<String, Future<RelayAccountResult>> _relayRefreshes = {};
+  bool _applyingRelaySync = false;
+
   final GenerationController _generation;
 
   late final SyncService sync = SyncService(
     buildBundle: _buildSyncBundle,
     applyBundle: _applySyncBundle,
+  );
+
+  late final RelayChatSync relaySync = RelayChatSync(
+    store: sync.store,
+    data: () => data,
+    busyChatIds: () => data.chats
+        .where((chat) => isGenerating(chat))
+        .map((chat) => chat.id)
+        .toSet(),
+    account: _relaySyncAccount,
+    accessToken: _relaySyncToken,
+    onMerged: _onRelayMerged,
+    onChatRemoved: _onRelayChatRemoved,
   );
 
   AppData get data => _store.data;
@@ -455,6 +480,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       // Unit tests may create AppState without a Flutter binding.
     }
     sync.dispose();
+    relaySync.dispose();
     _store.dispose();
     _generation.dispose();
     _client.close();
@@ -468,6 +494,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       // Persist the partial answer immediately: if the process is killed while
       // frozen, the text received so far is not lost.
       unawaited(sync.stopListener());
+      relaySync.onPause();
       _store.cancelScheduledSave();
       _saveNow().catchError((Object error) {
         statusMessage = L10n.tf('Не удалось сохранить: {error}', {
@@ -478,6 +505,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     } else if (state == AppLifecycleState.resumed) {
       resumedTick++;
       if (sync.enabled) unawaited(sync.startListener());
+      relaySync.onResume();
       // A bridge job may still be generating on the server after the network
       // dropped or the app was frozen. Re-attach the open chat; other chats
       // can be resumed explicitly with the button under the answer.
@@ -518,6 +546,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (data.relayAccounts.isNotEmpty) {
       unawaited(refreshRelayAccounts());
     }
+    unawaited(relaySync.init());
     unawaited(_resumePendingJobs());
     if (sync.enabled) unawaited(sync.startAtStartup());
   }
@@ -558,6 +587,45 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     return result;
   }
 
+  RelayAccount? _relaySyncAccount() {
+    if (data.relayAccounts.isEmpty) return null;
+    final selected = sync.store.relay.accountId;
+    for (final account in data.relayAccounts) {
+      if (account.id == selected) return account;
+    }
+    return data.relayAccounts.first;
+  }
+
+  Future<String?> _relaySyncToken(RelayAccount account) async {
+    final cached = _relaySyncTokens[account.id];
+    final expiry = _relayAccessExpiry[account.id];
+    if (cached != null &&
+        expiry != null &&
+        DateTime.now().isBefore(expiry.subtract(const Duration(minutes: 2)))) {
+      return cached;
+    }
+    final result = await syncRelayAccount(account, notify: false);
+    if (!result.ok) return null;
+    return result.accessToken ?? _relaySyncTokens[account.id];
+  }
+
+  Future<void> _onRelayMerged() async {
+    _applyingRelaySync = true;
+    try {
+      _scheduleSave();
+      notifyListeners();
+    } finally {
+      _applyingRelaySync = false;
+    }
+  }
+
+  void _onRelayChatRemoved(String chatId) {
+    if (activeChat?.id == chatId) {
+      activeChat = data.chats.isNotEmpty ? data.chats.first : null;
+    }
+    notifyListeners();
+  }
+
   /// Test hook: lets a test point the history at a temporary directory.
   @visibleForTesting
   Future<File> Function()? get dataFileOverride => _store.dataFileOverride;
@@ -582,7 +650,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _catalog.set(serverId, models);
   }
 
-  void _scheduleSave() => _store.scheduleSave();
+  void _scheduleSave() {
+    _store.scheduleSave();
+    if (!_applyingRelaySync) relaySync.onLocalChange();
+  }
 
   /// Lets the import/export part call [notifyListeners] without exposing it.
   void _notifyTransfer() => notifyListeners();
@@ -699,11 +770,16 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         session.refreshToken,
       );
       _relayAccessExpiry[account.id] = session.accessExpiresAt;
+      _relaySyncTokens[account.id] = session.accessToken;
       _applyRelayDevices(account, session.accessToken, devices);
       _store.markSecretsDirty();
       _scheduleSave();
       notifyListeners();
-      return RelayAccountResult(account: account, devices: devices.length);
+      return RelayAccountResult(
+        account: account,
+        devices: devices.length,
+        accessToken: session.accessToken,
+      );
     } on RelayAuthException catch (error) {
       return RelayAccountResult(error: error.message);
     } catch (error) {
@@ -715,6 +791,17 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Refreshes the access token and devices of an account.
   Future<RelayAccountResult> syncRelayAccount(
+    RelayAccount account, {
+    bool notify = true,
+  }) {
+    final running = _relayRefreshes[account.id];
+    if (running != null) return running;
+    final future = _syncRelayAccountNow(account, notify: notify);
+    _relayRefreshes[account.id] = future;
+    return future.whenComplete(() => _relayRefreshes.remove(account.id));
+  }
+
+  Future<RelayAccountResult> _syncRelayAccountNow(
     RelayAccount account, {
     bool notify = true,
   }) async {
@@ -733,6 +820,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         session.refreshToken,
       );
       _relayAccessExpiry[account.id] = session.accessExpiresAt;
+      _relaySyncTokens[account.id] = session.accessToken;
       for (final server in data.servers) {
         if (server.relayAccountId == account.id) {
           server.relayToken = session.accessToken;
@@ -743,7 +831,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       _store.markSecretsDirty();
       _scheduleSave();
       if (notify) notifyListeners();
-      return RelayAccountResult(account: account, devices: devices.length);
+      return RelayAccountResult(
+        account: account,
+        devices: devices.length,
+        accessToken: session.accessToken,
+      );
     } on RelayAuthException catch (error) {
       return RelayAccountResult(error: error.message);
     } catch (error) {

@@ -90,10 +90,10 @@ $env:LMCHAT_WINDOWS_PUBLISHER="<часть Subject сертификата>"
 Версия и build-номер задаются в `pubspec.yaml`:
 
 ```yaml
-version: 2.1.2+5000
+version: 2.2.0+5001
 ```
 
-Приложение сравнивает с текущей версией тег релиза (`v2.1.2`). Build-номер в
+Приложение сравнивает с текущей версией тег релиза (`v2.2.0`). Build-номер в
 сравнении обновлений не участвует, но нужен Android для установки новой сборки.
 
 В `android/gradle.properties` включено `force-version-code-ignoring-abi=true`:
@@ -111,7 +111,7 @@ universal и split APK используют один `versionCode`. Без эт�
 5. Посчитать SHA-256:
 
    ```bash
-   sha256sum lm-chat-universal.apk lm-chat-setup-2.1.2.exe
+   sha256sum lm-chat-universal.apk lm-chat-setup-2.2.0.exe
    ```
 
 6. Создать тег `vX.Y.Z` и GitHub Release.
@@ -125,7 +125,7 @@ universal и split APK используют один `versionCode`. Без эт�
    ```text
    SHA-256
    lm-chat-universal.apk  <хеш>
-   lm-chat-setup-2.1.2.exe  <хеш>
+   lm-chat-setup-2.2.0.exe  <хеш>
    ```
 
    Приложение использует `digest` из метаданных GitHub, а если его нет —

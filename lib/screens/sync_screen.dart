@@ -7,6 +7,7 @@ import '../app_state.dart';
 import '../l10n_text.dart';
 import '../sync/crypto.dart';
 import '../sync/models.dart';
+import '../sync/relay_sync.dart';
 import '../sync/service.dart';
 
 class SyncScreen extends StatefulWidget {
@@ -28,6 +29,7 @@ class _SyncScreenState extends State<SyncScreen> {
   }
 
   SyncService get _sync => context.read<AppState>().sync;
+  RelayChatSync get _relay => context.read<AppState>().relaySync;
 
   Future<void> _setEnabled(bool value) async {
     setState(() => _busy = true);
@@ -282,11 +284,19 @@ class _SyncScreenState extends State<SyncScreen> {
   Widget build(BuildContext context) {
     final app = context.read<AppState>();
     final sync = app.sync;
+    final relayAccountId =
+        app.data.relayAccounts.any(
+          (account) => account.id == app.relaySync.accountId,
+        )
+        ? app.relaySync.accountId
+        : (app.data.relayAccounts.isNotEmpty
+              ? app.data.relayAccounts.first.id
+              : '');
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Синхронизация')),
       body: AnimatedBuilder(
-        animation: sync,
+        animation: Listenable.merge([sync, app.relaySync]),
         builder: (context, _) => ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
@@ -454,6 +464,156 @@ class _SyncScreenState extends State<SyncScreen> {
             ),
             const SizedBox(height: 12),
             Card(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SwitchListTile(
+                    secondary: const Icon(Icons.cloud_sync_rounded),
+                    title: const Text('Синхронизация через relay'),
+                    subtitle: Text(
+                      app.data.relayAccounts.isEmpty
+                          ? 'Сначала добавьте relay-аккаунт'
+                          : 'Чаты и вложения E2E между устройствами аккаунта',
+                    ),
+                    value: app.relaySync.enabled,
+                    onChanged: app.data.relayAccounts.isEmpty || _busy
+                        ? null
+                        : _relaySetEnabled,
+                  ),
+                  if (app.relaySync.enabled) ...[
+                    const Divider(height: 1),
+                    if (app.data.relayAccounts.length > 1)
+                      ListTile(
+                        leading: const Icon(Icons.account_circle_outlined),
+                        title: const Text('Аккаунт'),
+                        trailing: DropdownButton<String>(
+                          value: relayAccountId,
+                          underline: const SizedBox.shrink(),
+                          items: [
+                            for (final account in app.data.relayAccounts)
+                              DropdownMenuItem(
+                                value: account.id,
+                                child: Text(account.username),
+                              ),
+                          ],
+                          onChanged: _busy
+                              ? null
+                              : (value) {
+                                  if (value == null) return;
+                                  final account = app.data.relayAccounts
+                                      .firstWhere((item) => item.id == value);
+                                  app.relaySync.selectAccount(account);
+                                },
+                        ),
+                      ),
+                    ListTile(
+                      leading: Icon(
+                        app.relaySync.syncing
+                            ? Icons.sync_rounded
+                            : Icons.cloud_done_rounded,
+                      ),
+                      title: Text(app.relaySync.statusText),
+                      subtitle: Text(
+                        app.relaySync.error ??
+                            [
+                              if (app.relaySync.lastSync != null)
+                                'последняя: ${_time(app.relaySync.lastSync!)}',
+                              if (app.relaySync.usageBytes > 0)
+                                'вложения: ${_size(app.relaySync.usageBytes)}',
+                            ].join(' · '),
+                      ),
+                      trailing: FilledButton.tonalIcon(
+                        onPressed: !_busy && !app.relaySync.syncing
+                            ? _relaySyncNow
+                            : null,
+                        icon: const Icon(Icons.sync_rounded, size: 18),
+                        label: const Text('Сейчас'),
+                      ),
+                    ),
+                    if (app.relaySync.waitingForKey)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: Text(
+                          'Ключ ещё не пришёл. Откройте LM Chat на другом '
+                          'устройстве этого аккаунта — оно передаст ключ '
+                          'автоматически.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    if (app.relaySync.devices.isNotEmpty) ...[
+                      const Divider(height: 1),
+                      for (final device in app.relaySync.devices)
+                        ListTile(
+                          dense: true,
+                          leading: CircleAvatar(
+                            radius: 15,
+                            child: Text(
+                              device.name.isEmpty
+                                  ? '?'
+                                  : device.name.substring(0, 1).toUpperCase(),
+                            ),
+                          ),
+                          title: Text(
+                            device.id == app.relaySync.deviceId
+                                ? '${device.name} · это устройство'
+                                : device.name,
+                          ),
+                          subtitle: Text(
+                            [
+                              syncShortId(device.id),
+                              if (device.revoked)
+                                'отключено'
+                              else if (device.hasKey)
+                                'ключ есть'
+                              else
+                                'ожидает ключ',
+                            ].join(' · '),
+                          ),
+                          trailing:
+                              !device.revoked &&
+                                  device.id != app.relaySync.deviceId
+                              ? IconButton(
+                                  onPressed: _busy
+                                      ? null
+                                      : () => _removeRelayDevice(device),
+                                  icon: const Icon(
+                                    Icons.link_off_rounded,
+                                    size: 18,
+                                  ),
+                                  tooltip: 'Отключить',
+                                )
+                              : null,
+                        ),
+                    ],
+                    const Divider(height: 1),
+                    Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Wrap(
+                        spacing: 4,
+                        runSpacing: 4,
+                        children: [
+                          TextButton.icon(
+                            onPressed: _showRecoveryKey,
+                            icon: const Icon(Icons.key_rounded, size: 18),
+                            label: const Text('Ключ восстановления'),
+                          ),
+                          TextButton.icon(
+                            onPressed: _restoreKey,
+                            icon: const Icon(Icons.keyboard_rounded, size: 18),
+                            label: const Text('Ввести ключ'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
@@ -465,10 +625,9 @@ class _SyncScreenState extends State<SyncScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Только чаты и серверы. Без API-токенов, шаблонов и '
-                      'оформления. Вложения переносятся. Удаления не '
-                      'переносятся: удалённый на одном устройстве чат вернётся, '
-                      'если он есть на другом.',
+                      'По локальной сети: чаты и серверы без токенов. '
+                      'Через relay: чаты, вложения и удаления в '
+                      'зашифрованном виде.',
                       style: TextStyle(
                         fontSize: 12,
                         color: scheme.onSurfaceVariant,
@@ -498,5 +657,137 @@ class _SyncScreenState extends State<SyncScreen> {
     String two(int number) => number.toString().padLeft(2, '0');
     return '${two(local.day)}.${two(local.month)} '
         '${two(local.hour)}:${two(local.minute)}';
+  }
+
+  String _size(int bytes) {
+    if (bytes < 1024) return '$bytes Б';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} КБ';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} МБ';
+  }
+
+  Future<void> _relaySetEnabled(bool value) async {
+    setState(() => _busy = true);
+    try {
+      await _relay.setEnabled(value);
+    } catch (error) {
+      _snack('$error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _relaySyncNow() async {
+    await _relay.syncNow();
+  }
+
+  Future<void> _showRecoveryKey() async {
+    final key = await _relay.recoveryKey();
+    if (!mounted) return;
+    if (key == null || key.isEmpty) {
+      _snack('Ключ ещё не создан');
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Ключ восстановления'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Сохраните ключ в надёжном месте. Он нужен, если все '
+              'устройства потеряны.',
+              style: TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            SelectableText(
+              key,
+              style: const TextStyle(fontFamily: 'JetBrainsMono', fontSize: 12),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Закрыть'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _restoreKey() async {
+    final controller = TextEditingController();
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Ввести ключ'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          minLines: 2,
+          maxLines: 4,
+          decoration: const InputDecoration(
+            hintText: 'Вставьте ключ восстановления',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(controller.text),
+            child: const Text('Сохранить'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (value == null || value.trim().isEmpty) return;
+    setState(() => _busy = true);
+    try {
+      await _relay.restoreKey(value);
+    } catch (error) {
+      _snack('$error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _removeRelayDevice(RelaySyncDevice device) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Отключить устройство?'),
+        content: Text(
+          L10n.tf(
+            '«{name}» больше не будет получать новые ключи и чаты. '
+            'Уже скачанная копия останется на устройстве.',
+            {'name': device.name},
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Отключить устройство'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() => _busy = true);
+    try {
+      await _relay.revokeDevice(device.id);
+    } catch (error) {
+      _snack('$error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 }

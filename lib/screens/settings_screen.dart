@@ -472,13 +472,13 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 14),
-              const _SectionHeader(title: 'Синхронизация по локальной сети'),
+              const _SectionHeader(title: 'Синхронизация чатов'),
               Card(
                 child: ListTile(
                   leading: const Icon(Icons.sync_rounded),
                   title: const Text('Устройства и чаты'),
                   subtitle: const Text(
-                    'Объединять чаты и серверы между устройствами в одной сети',
+                    'По локальной сети или через relay, с E2E',
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => Navigator.of(

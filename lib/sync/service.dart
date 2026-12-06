@@ -131,6 +131,9 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
 
   SyncIdentity? get currentIdentity => _store.identity;
 
+  /// Exposed for the relay-backed chat sync.
+  SyncStore get store => _store;
+
   @override
   SyncIdentity get identity => _store.identity!;
 
