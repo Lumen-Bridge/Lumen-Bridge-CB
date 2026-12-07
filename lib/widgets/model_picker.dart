@@ -125,6 +125,7 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
     final chat = state.activeChat;
     final server = state.serverById(_serverId) ?? state.activeServer;
     final external = server?.isExternal ?? false;
+    final isColibri = server?.isColibri ?? false;
     final currentMissing =
         chat != null &&
         chat.model.isNotEmpty &&
@@ -298,6 +299,10 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                                     ? external
                                           ? 'Сервер не вернул список моделей.\n'
                                                 'Введите ID модели вручную.'
+                                          : isColibri
+                                          ? 'colibri не вернул моделей.\n'
+                                                'Проверьте, что сервер '
+                                                'запущен с параметром --model.'
                                           : 'Сервер не вернул ни одной модели.\n'
                                                 'Загрузите модель в LM Studio.'
                                     : 'Не удалось получить список моделей.',
@@ -352,7 +357,7 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: Text(
-                                    'в памяти',
+                                    isColibri ? 'на сервере' : 'в памяти',
                                     style: TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.w600,
@@ -379,8 +384,11 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
-                  'Контекст, TTL и параметры загрузки — в меню «Запуск модели» '
-                  'на экране чата.',
+                  isColibri
+                      ? 'colibri обслуживает одну модель; модель и контекст '
+                            'задаются при запуске `coli serve`.'
+                      : 'Контекст, TTL и параметры загрузки — в меню '
+                            '«Запуск модели» на экране чата.',
                   style: TextStyle(
                     fontSize: 11.5,
                     color: scheme.onSurfaceVariant,

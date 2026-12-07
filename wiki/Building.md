@@ -2,11 +2,12 @@
 
 ## Требования
 
-- Flutter 3.47+, Dart из состава Flutter;
-- JDK 17+, Android SDK (platform 36, build-tools 36) — для APK;
-- Visual Studio с рабочей нагрузкой «Разработка классических приложений на C++»
-  и Windows 10 SDK — для EXE;
-- Inno Setup 6 — для установщика.
+- Flutter 3.47+ (CI использует 3.47.2) и Dart из Flutter;
+- JDK 17+ и Android SDK (platform 36, build-tools 36) — для APK;
+- Visual Studio с рабочей нагрузкой «Разработка классических приложений на
+  C++» и Windows 10 SDK — для EXE;
+- Inno Setup 6 — для установщика;
+- clang, cmake, ninja, GTK 3 и libsecret — для Linux.
 
 ```bash
 flutter pub get
@@ -14,116 +15,67 @@ flutter analyze
 flutter test
 ```
 
-## APK
+## Версии и релизы
+
+Форк использует схему `v<база>-<вид><часть><номер>`, например
+`v2.5.0-FC1`:
+
+```
+v2.5.0-FC1
+│      ││└─ номер обновления
+│      │└── часть: C Colibri, R Relay, L LM Computer/MCP, B Bridge
+│      └─── вид: T техническое, S безопасность, H hotfix,
+│               P pre-release, F функция
+└────────── базовая версия upstream
+```
+
+Новая база всегда важнее старой. Внутри одной базы новые теги сортируются
+после старых `r`/`c`/`W`, поэтому обновление предлагается поверх c3.
+
+Подготовить версию:
 
 ```bash
-flutter build apk --release
+python3 tools/release_version.py bump \
+  --base 2.5.0 --type F --area C --number 2
+python3 tools/release_version.py check v2.5.0-FC2
 ```
 
-Результат: `build/app/outputs/flutter-apk/app-release.apk`.
-
-Компактные сборки:
+`bump` обновляет `pubspec.yaml`, `lib/app_version.dart`, `VERSION` и
+увеличивает Android build number. Затем:
 
 ```bash
-flutter build apk --release --split-per-abi
+git add -A
+git commit -m "Release v2.5.0-FC2"
+git tag v2.5.0-FC2
+git push origin main --tags
 ```
 
-- `app-arm64-v8a-release.apk` — современные телефоны;
-- `app-armeabi-v7a-release.apk` — старые 32-битные устройства;
-- `app-x86_64-release.apk` — эмуляторы.
+Тег запускает workflow `.github/workflows/release.yml`: он собирает APK
+форка, Windows-установщик и Linux-архив, скачивает официальный
+`lm-chat-universal.apk` из upstream, считает SHA-256 и публикует GitHub
+Release.
 
-### Подпись
+## Что попадает в релиз
 
-1. Создайте keystore (один раз, храните вне репозитория):
+| Файл | Источник |
+|---|---|
+| `lm-chat-fork-<версия>.apk` | сборка форка, подпись форка |
+| `lm-chat-universal.apk` | официальный APK upstream, без изменений |
+| `lm-chat-setup-<версия>.exe` | Windows-установщик форка |
+| `lm-chat-<версия>-linux-x64.tar.gz` | Linux-архив форка |
+| `SHA256SUMS`, `SHA256SUMS-fork`, `update.json` | контрольные суммы и манифест |
 
-   ```bash
-   keytool -genkeypair -v -keystore keystore.jks -keyalg RSA -keysize 2048 \
-     -validity 10000 -alias lm-chat
-   ```
+Android-updater форка выбирает только `lm-chat-fork-*.apk`. Официальный
+`lm-chat-universal.apk` прикладывается для пользователей upstream и не
+предлагается как обновление форка.
 
-2. Скопируйте `android/key.properties.example` в `android/key.properties` и
-   заполните `storePassword`, `keyPassword`, `keyAlias`, `storeFile`.
-3. Соберите APK.
+## Секреты
 
-Без `key.properties` release-сборка **завершается ошибкой**. Для локальной
-проверки можно разрешить debug-подпись:
-
-```bash
-LMCHAT_ALLOW_DEBUG_SIGNING=1 flutter build apk --release
-```
-
-Debug-ключ не годится для публичного релиза и не совместим с release-подписью.
-
-## Windows
-
-```bash
-flutter build windows --release
-```
-
-Комплект: `build/windows/x64/runner/Release/`. Рядом с `lm_chat.exe` должны
-лежать DLL и каталог `data/`.
-
-Установщик:
-
-```powershell
-.\tools\build_windows_installer.ps1
-```
-
-Скрипт берёт версию из `pubspec.yaml`, собирает release и компилирует
-`installer\lm_chat.iss`. Результат: `dist/lm-chat-setup-<версия>.exe`.
-
-Подпись (для автообновления обязательна):
-
-```powershell
-$env:LMCHAT_SIGN_CERT="<sha1 сертификата>"
-$env:LMCHAT_WINDOWS_PUBLISHER="<часть Subject сертификата>"
-.\tools\build_windows_installer.ps1
-```
-
-Скрипт подписывает EXE через `signtool` с timestamp и передаёт издателя в
-`--dart-define`, чтобы автообновление принимало только этот сертификат. Без
-`LMCHAT_WINDOWS_PUBLISHER` подписанная сборка не собирается. Без подписи
-установщик запускается только вручную — автообновление его отклонит.
-
-## Версия
-
-Версия и build-номер задаются в `pubspec.yaml`:
-
-```yaml
-version: 2.2.0+5001
-```
-
-Приложение сравнивает с текущей версией тег релиза (`v2.2.0`). Build-номер в
-сравнении обновлений не участвует, но нужен Android для установки новой сборки.
-
-В `android/gradle.properties` включено `force-version-code-ignoring-abi=true`:
-universal и split APK используют один `versionCode`. Без этого split-сборки
-получают `1000 × ABI + build`, и universal-APK воспринимается как понижение
-версии — установщик пишет «Пакет недействителен».
-
-## Автоматический релиз
-
-Тег `vX.Y.Z` запускает workflow `Release`. Он:
-
-1. проверяет, что тег, `version` в `pubspec.yaml` и `appVersionLabel`
-   совпадают;
-2. запускает `dart format`, `flutter analyze`, Flutter-тесты и self-tests
-   мостика;
-3. собирает Windows-установщик и portable zip;
-4. собирает universal и split APK из release-keystore;
-5. собирает relay/agent и прикладывает deploy-скрипты;
-6. считает `SHA256SUMS` и создаёт GitHub Release.
-
-Тело релиза берётся из `release-notes/vX.Y.Z.md`. Если файла нет, GitHub
-генерирует заметки из коммитов.
-
-### Секреты
-
-Android — обязательны:
+Android-подпись форка — обязательны:
 
 | Секрет | Значение |
 |---|---|
-| `ANDROID_KEYSTORE_BASE64` | keystore в base64 |
+| `ANDROID_KEYSTORE_BASE64` | keystore форка в base64 |
 | `ANDROID_KEYSTORE_PASSWORD` | пароль хранилища |
 | `ANDROID_KEY_ALIAS` | alias ключа |
 | `ANDROID_KEY_PASSWORD` | пароль ключа |
@@ -134,11 +86,11 @@ Windows — опционально:
 |---|---|
 | `WINDOWS_PFX_BASE64` | PFX с приватным ключом в base64 |
 | `WINDOWS_PFX_PASSWORD` | пароль PFX |
-| `WINDOWS_PUBLISHER` | Subject сертификата; без него берётся из PFX |
-| `WINDOWS_SIGN_CERT` | SHA-1 thumbprint для runner, где сертификат уже установлен |
+| `WINDOWS_PUBLISHER` | Subject сертификата |
+| `WINDOWS_SIGN_CERT` | SHA-1 thumbprint |
 
-Без Windows-секретов установщик собирается неподписанным — как и при
-локальной сборке.
+Без Windows-секретов установщик собирается неподписанным; автообновление
+его отклонит.
 
 Base64 для keystore:
 
@@ -146,23 +98,58 @@ Base64 для keystore:
 base64 -w0 android/app/release.jks
 ```
 
-```powershell
-[Convert]::ToBase64String([IO.File]::ReadAllBytes('release.jks'))
+## APK
+
+```bash
+flutter build apk --release
+flutter build apk --release --split-per-abi
 ```
 
-## Чек-лист релиза
+Готовые файлы: `build/app/outputs/flutter-apk/`. Для публикации нужны
+`android/key.properties` и постоянный keystore.
 
-1. Обновить `version` в `pubspec.yaml` и `appVersionLabel` в
-   `lib/app_version.dart`.
-2. Добавить `release-notes/vX.Y.Z.md`.
-3. Локально прогнать `flutter analyze` и `flutter test`.
-4. Отправить изменения в `main` и дождаться зелёного CI.
-5. Поставить тег `vX.Y.Z` и отправить его: `git push origin vX.Y.Z`.
-6. Дождаться workflow `Release`, проверить ассеты и `SHA256SUMS`.
-7. Проверить установку APK поверх предыдущей версии и обновление Windows.
+В `android/gradle.properties` включено
+`force-version-code-ignoring-abi=true`: universal и split APK получают один
+`versionCode`. Без этого split-сборки используют `1000 × ABI + build`, и
+universal-APK воспринимается как понижение версии.
 
-Если workflow недоступен, сборка вручную описана в разделах выше: APK,
-Windows и версии.
+## Windows
+
+```powershell
+.\tools\build_windows_installer.ps1
+```
+
+Результат: `dist/lm-chat-setup-<версия>.exe`.
+
+## Linux
+
+```bash
+flutter build linux --release
+tar -czf "dist/lm-chat-$(cat VERSION)-linux-x64.tar.gz" \
+  -C build/linux/x64/release/bundle .
+```
+
+## Версия и versionCode
+
+`tools/release_version.py` хранит версию в трёх местах:
+
+```yaml
+# pubspec.yaml
+version: 2.5.0-FC1+5008
+```
+
+```dart
+// lib/app_version.dart
+const String appVersionLabel = '2.5.0-FC1';
+```
+
+```
+VERSION
+```
+
+Меняйте их только через `python3 tools/release_version.py bump` или `set`.
+Build-номер нужен Android для установки новой сборки и не участвует в
+сравнении обновлений: там сравниваются база, вид, часть и номер.
 
 ## CI
 
@@ -172,8 +159,7 @@ Windows и версии.
 | `Release` | сборка и публикация релиза по тегу |
 | `Relay` | форматирование, vet и тесты relay/agent |
 | `Secret scan` | gitleaks |
-| `CodeQL` | анализ Python (скрипты мостика) |
+| `CodeQL` | анализ Python-скриптов |
 | `Security` | OSV-скан зависимостей, dependency review, SBOM |
 
 Секреты (`key.properties`, keystore, сертификаты) в репозиторий не попадают.
-Для CI-сборки с подписью используйте GitHub Secrets, а не файлы в репозитории.

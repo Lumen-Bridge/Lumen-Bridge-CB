@@ -986,7 +986,9 @@ class _LogTile extends StatelessWidget {
 }
 
 String _protocolName(ServerProtocol protocol) => switch (protocol) {
+  ServerProtocol.auto => 'Авто',
   ServerProtocol.lmStudio => 'LM Studio',
+  ServerProtocol.colibri => 'colibri',
   ServerProtocol.openAiChat => 'OpenAI Chat Completions',
   ServerProtocol.openAiResponses => 'OpenAI Responses',
   ServerProtocol.anthropic => 'Anthropic Messages',

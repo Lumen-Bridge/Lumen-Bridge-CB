@@ -19,6 +19,31 @@ Future<void> showModelSettings(
 }) async {
   final state = context.read<AppState>();
   if (!defaults && state.activeChat == null) return;
+  final chat = state.activeChat;
+  final server = state.serverById(chat?.serverId) ?? state.activeServer;
+  if (!defaults && server?.isColibri == true) {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Запуск модели colibri'),
+        content: Text(
+          L10n.t(
+            'colibri обслуживает одну модель на процесс. Модель, контекст, '
+            'GPU и KV-слоты задаются при запуске `coli serve`, а не через '
+            'API. Чтобы сменить модель, перезапустите сервер с другим '
+            'параметром --model.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Понятно'),
+          ),
+        ],
+      ),
+    );
+    return;
+  }
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,

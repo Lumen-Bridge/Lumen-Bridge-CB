@@ -320,9 +320,10 @@ class RelayE2eClient extends http.BaseClient {
       final rawHeaders = decoded['headers'];
       if (rawHeaders is Map) {
         rawHeaders.forEach((key, value) {
-          // package:http looks headers up by their lowercase name when it
-          // picks the body charset, so a canonical "Content-Type" key would
-          // fall back to Latin-1 and turn Cyrillic into mojibake.
+          // dart:io lowercases header names. package:http looks headers up by
+          // their lowercase name when it picks the body charset, so a
+          // canonical "Content-Type" key would make it fall back to Latin-1
+          // and turn Cyrillic into mojibake.
           final name = key.toString().toLowerCase();
           if (value is List) {
             responseHeaders[name] = value

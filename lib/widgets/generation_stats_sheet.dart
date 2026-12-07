@@ -144,9 +144,9 @@ class _StatsSheet extends StatelessWidget {
                   Expanded(
                     child: Text(
                       estimated
-                          ? 'LM Studio не вернула точный usage — токены '
+                          ? 'Сервер не вернул точный usage — токены '
                                 'посчитаны приблизительно по символам.'
-                          : 'Токены возвращены LM Studio и совпадают с '
+                          : 'Токены возвращены сервером и совпадают с '
                                 'использованием контекста.',
                       style: TextStyle(
                         fontSize: 12,

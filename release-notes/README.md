@@ -1,33 +1,20 @@
 # Release notes
 
-The `Release` workflow publishes the GitHub Release for a tag such as
-`v2.4.0`. Put the release body in `<tag>.md`, for example `v2.4.0.md`.
+One file per release tag. The file name must match the tag exactly:
 
-If the file is missing, GitHub generates the notes from the commits in the
-tag. The workflow always attaches `SHA256SUMS` and the binaries, so the body
-does not need to repeat checksums.
-
-Suggested sections:
-
-```markdown
-# LM Chat 2.4.0
-
-Короткое описание релиза.
-
-## Что нового
-
-- ...
-
-## Обновление
-
-- Windows: установщик `lm-chat-setup-2.4.0.exe` ставится поверх 2.3.x.
-- Android: `versionCode` 5005, universal и split APK ставятся поверх
-  предыдущих сборок.
-
-## Совместимость
-
-- ...
+```
+release-notes/v2.5.0.md
+release-notes/v2.5.0-FC1.md
+release-notes/v0.1.1-c3.md
 ```
 
-The workflow checks that the tag, `version:` in `pubspec.yaml` and
-`appVersionLabel` in `lib/app_version.dart` match before building anything.
+For upstream tags (`v2.5.0`) the body describes the upstream release. For fork
+tags (`v2.5.0-FC1`) it describes the fork changes and, when relevant, the
+upstream base they include.
+
+The `Release` workflow reads `release-notes/<tag>.md`, appends the
+`SHA256SUMS` block, and publishes it as the GitHub Release body. If the file is
+missing, the workflow fails before building anything.
+
+`tools/release.sh` also copies the notes to
+`Github/release/<tag>/release-notes.md` for manual uploads.

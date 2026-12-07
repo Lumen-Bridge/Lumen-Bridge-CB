@@ -1,4 +1,4 @@
-# LM Chat
+# LM Chat · Colib-LMChat
 
 [![CI](https://github.com/creator-mine/lm-chat/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/creator-mine/lm-chat/actions/workflows/ci.yml)
 [![Relay](https://github.com/creator-mine/lm-chat/actions/workflows/relay.yml/badge.svg?branch=main)](https://github.com/creator-mine/lm-chat/actions/workflows/relay.yml)
@@ -9,6 +9,16 @@
 и Windows.** Локальный режим работает по домашней сети без облака и аккаунтов;
 для внешних провайдеров нужен только API-ключ. Relay, удалённый доступ и
 синхронизация между устройствами — по желанию.
+
+Этот репозиторий также содержит ветку **Colibri-LMChat** — форк с
+поддержкой [colibri](https://github.com/JustVugg/colibri), возобновляемыми
+ответами через relay и собственным экраном обновлений. Сборки форка:
+[Releases](https://github.com/ShorkAlartim/Colib-LMChat/releases).
+
+Схема версий форка: `v2.5.0-FC1` — база `2.5.0`, вид `F` (функция),
+часть `C` (Colibri), номер `1`. Виды: `T` техническое, `S` безопасность,
+`H` hotfix, `P` pre-release, `F` функция. Части: `C` Colibri, `R` relay,
+`L` LM Computer/MCP, `B` Bridge.
 
 Написан на Flutter. Плагин для доступа модели к компьютеру:
 [lm-computer](https://github.com/creator-mine/lm-computer).
@@ -216,6 +226,7 @@ relay, мостик GPU, MCP и управление загрузкой моде
 |---|---|
 | [Установка](https://github.com/creator-mine/lm-chat/wiki/Installation) | Android, Windows, первый запуск, перенос данных |
 | [Обновление](https://github.com/creator-mine/lm-chat/wiki/Updating) | Автообновление и ручная установка |
+| [colibri](wiki/Colibri) | Подключение, локальный запуск, телеметрия |
 | [LM Studio](https://github.com/creator-mine/lm-chat/wiki/LM-Studio) | Сервер, сеть, контекст, GPU, headless Ubuntu |
 | [Мостик к `lms`](https://github.com/creator-mine/lm-chat/wiki/Bridge) | Загрузка моделей, оценка памяти, фоновые задания |
 | [MCP-инструменты](https://github.com/creator-mine/lm-chat/wiki/MCP) | Подключение инструментов LM Studio |
@@ -233,12 +244,27 @@ relay, мостик GPU, MCP и управление загрузкой моде
 вики-репозиторий:
 
 ```bash
-git clone https://github.com/creator-mine/lm-chat.wiki.git /tmp/lm-chat-wiki
+git clone https://github.com/ShorkAlartim/Colib-LMChat.wiki.git /tmp/lm-chat-wiki
 cp wiki/*.md /tmp/lm-chat-wiki/
 git -C /tmp/lm-chat-wiki add -A
 git -C /tmp/lm-chat-wiki commit -m "Update wiki"
 git -C /tmp/lm-chat-wiki push
 ```
+
+## Релизы форка
+
+Тег форка: `v2.5.0-FC1`. Новую версию удобно готовить так:
+
+```bash
+python3 tools/release_version.py bump --base 2.5.0 --type F --area C --number 2
+tools/release.sh v2.5.0-FC2
+git add -A && git commit -m "Release v2.5.0-FC2"
+git tag v2.5.0-FC2 && git push origin main --tags
+```
+
+Workflow `Release` скачивает официальный `lm-chat-universal.apk` из upstream,
+собирает APK форка, Windows-установщик и Linux-архив, а затем публикует
+`SHA256SUMS` и `update.json`.
 
 ## Сборка
 

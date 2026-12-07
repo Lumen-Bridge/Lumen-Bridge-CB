@@ -4,7 +4,7 @@
 
 Требования: Android 7.0+ (API 24), ~60 МБ на universal APK.
 
-1. Откройте [Releases](https://github.com/creator-mine/lm-chat/releases) на телефоне.
+1. Откройте [Releases](https://github.com/ShorkAlartim/Colib-LMChat/releases) на телефоне.
 2. Скачайте `lm-chat-universal.apk` — он подходит для любой архитектуры.
    Компактные варианты (`lm-chat-arm64-v8a.apk` и другие) — только для
    соответствующей архитектуры.
@@ -19,17 +19,19 @@ adb install -r lm-chat-universal.apk
 
 Пакет приложения — `app.lmchat`.
 
-Приложение проверяет сертификат скачанного APK перед автообновлением, поэтому
-все APK, которые должны ставиться поверх друг друга, обязаны быть подписаны
-одним и тем же ключом. Подробности и предупреждение о debug-подписи — в
-[Updating](https://github.com/creator-mine/lm-chat/wiki/Updating) и
-[Building](https://github.com/creator-mine/lm-chat/wiki/Building).
+APK в релизе — **официальный** `lm-chat-universal.apk` из
+[creator-mine/lm-chat](https://github.com/creator-mine/lm-chat), без
+изменений. Форк его не пересобирает и не переподписывает, поэтому
+обновления APK приходят от upstream.
+
+Подробности — в
+[Updating](https://github.com/ShorkAlartim/Colib-LMChat/wiki/Updating).
 
 ## Windows
 
 Требования: Windows 10/11 x64.
 
-1. Скачайте `lm-chat-setup-<версия>.exe` из [Releases](https://github.com/creator-mine/lm-chat/releases).
+1. Скачайте `lm-chat-setup-<версия>.exe` из [Releases](https://github.com/ShorkAlartim/Colib-LMChat/releases).
 2. Запустите установщик.
 
 - Устанавливается только для текущего пользователя, без UAC, в
@@ -45,15 +47,32 @@ adb install -r lm-chat-universal.apk
 Portable-архив `lm-chat-windows-x64.zip` распаковывается вручную; автообновление
 его не трогает — новую версию нужно скачивать самому.
 
+## Linux
+
+Скачайте `lm-chat-<версия>-linux-x64.tar.gz` из
+[Releases](https://github.com/ShorkAlartim/Colib-LMChat/releases), распакуйте и
+запустите `lm_chat`. Либо соберите приложение по инструкции
+[Building](https://github.com/ShorkAlartim/Colib-LMChat/wiki/Building#linux) и
+запустите `build/linux/x64/release/bundle/lm_chat`.
+
+Для запуска вместе с colibri используйте `./start.sh`: скрипт найдёт `coli`
+и модели, спросит, запускать ли сервис, и откроет LM Chat. На Linux также
+доступен локальный запуск colibri из панели сервера.
+
 ## Первый запуск
 
-1. Введите адрес LM Studio: `http://192.168.1.50:1234`.
+1. Введите адрес сервера:
+   - LM Studio: `http://192.168.1.50:1234`;
+   - colibri: `http://192.168.1.50:8000`.
    Без `/v1`, без пробелов и без завершающего `/`.
-2. Если в LM Studio включён **Require Authentication**, вставьте API-токен.
-3. Нажмите «Проверить подключение». Приложение запросит `/api/v1/models`
-   (или `/v1/models` на старом LM Studio).
-4. Выберите модель, при необходимости настройте контекст и оффлоад
-   ([LM-Studio](https://github.com/creator-mine/lm-chat/wiki/LM-Studio)).
+2. Если на сервере включена авторизация, вставьте API-токен (`--api-key` у
+   colibri).
+3. Нажмите «Проверить подключение». Приложение само определит LM Studio,
+   colibri или generic OpenAI-сервер.
+4. Выберите модель. Для LM Studio при необходимости настройте контекст и
+   оффлоад ([LM-Studio](https://github.com/ShorkAlartim/Colib-LMChat/wiki/LM-Studio));
+   для colibri модель и контекст задаются при запуске
+   ([colibri](https://github.com/ShorkAlartim/Colib-LMChat/wiki/Colibri)).
 5. Напишите первое сообщение.
 
 ### OpenAI или Anthropic

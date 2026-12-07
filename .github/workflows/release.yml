@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag such as v2.3.0, or run this workflow manually with the tag.
+# Push a tag such as v2.5.0-FC1, or run this workflow manually with the tag.
 on:
   push:
     tags:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag, for example v2.3.0"
+        description: "Release tag, for example v2.5.0-FC1"
         required: true
         type: string
       prerelease:
@@ -18,7 +18,7 @@ on:
         type: boolean
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: release-${{ github.ref_name }}-${{ inputs.tag }}
@@ -35,33 +35,27 @@ jobs:
       tag: ${{ steps.version.outputs.tag }}
       version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag || github.ref }}
-          persist-credentials: false
 
-      - name: Check the tag against the sources
+      - name: Resolve and check the tag
         id: version
         shell: bash
-        env:
-          TAG_INPUT: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          tag="${TAG_INPUT:-${GITHUB_REF_NAME}}"
-          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::Tag $tag must look like vX.Y.Z"
+          tag="${{ inputs.tag }}"
+          if [ -z "$tag" ]; then
+            tag="${GITHUB_REF_NAME}"
+          fi
+          python3 tools/release_version.py validate "$tag"
+          python3 tools/release_version.py check "$tag"
+          if [ ! -f "release-notes/${tag}.md" ]; then
+            echo "::error::release-notes/${tag}.md is missing"
             exit 1
           fi
-          version="${tag#v}"
-          pub="$(sed -n 's/^version: \([^+]*\)+.*$/\1/p' pubspec.yaml)"
-          if [ "$pub" != "$version" ]; then
-            echo "::error::pubspec.yaml has $pub, tag is $version"
-            exit 1
-          fi
-          if ! grep -q "appVersionLabel = '$version'" lib/app_version.dart; then
-            echo "::error::lib/app_version.dart is not $version"
-            exit 1
-          fi
+          version="$(python3 tools/release_version.py parse "$tag" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
@@ -70,17 +64,16 @@ jobs:
     needs: validate
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag || github.ref }}
-          persist-credentials: false
 
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+      - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
@@ -97,12 +90,121 @@ jobs:
       - name: Test
         run: flutter test
 
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Bridge self-tests
         run: python3 tools/test_lms_gpu_bridge.py
+
+  official-apk:
+    name: Official Android APK
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the upstream APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          release="$(curl -fsSL https://api.github.com/repos/creator-mine/lm-chat/releases/latest)"
+          url="$(printf '%s' "$release" \
+            | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(a["browser_download_url"] for a in d["assets"] if a["name"] == "lm-chat-universal.apk"))')"
+          curl -fsSL "$url" -o dist/lm-chat-universal.apk
+          test -s dist/lm-chat-universal.apk
+          sha256sum dist/lm-chat-universal.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: official-apk
+          path: dist/lm-chat-universal.apk
+          if-no-files-found: error
+
+  fork-apk:
+    name: Fork Android APK
+    needs: [validate, test]
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Require the fork keystore
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then missing+=("$name"); fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing fork Android secrets: ${missing[*]}"
+            exit 1
+          fi
+
+      - name: Configure release signing
+        run: |
+          set -euo pipefail
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' |
+            base64 --decode > android/app/release.jks
+          {
+            printf 'storePassword=%s\n' "$KEYSTORE_PASSWORD"
+            printf 'keyPassword=%s\n' "$KEY_PASSWORD"
+            printf 'keyAlias=%s\n' "$KEY_ALIAS"
+            printf 'storeFile=release.jks\n'
+          } > android/key.properties
+          chmod 600 android/key.properties android/app/release.jks
+
+      - name: Build the fork APK
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          flutter build apk --release
+          version="${{ needs.validate.outputs.version }}"
+          cp build/app/outputs/flutter-apk/app-release.apk \
+            "dist/lm-chat-fork-${version}.apk"
+
+      - name: Verify the signature
+        run: |
+          set -euo pipefail
+          apk="$(ls dist/lm-chat-fork-*.apk)"
+          apksigner="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" \
+            -name apksigner -type f | sort | tail -1)"
+          certs="$("$apksigner" verify --print-certs "$apk")"
+          digest="$(printf '%s\n' "$certs" |
+            sed -n 's/.*SHA-256 digest: //p' | head -1)"
+          if [ -z "$digest" ]; then
+            echo "::error::The fork APK is not signed"
+            exit 1
+          fi
+          if printf '%s\n' "$certs" | grep -qi 'Android Debug'; then
+            echo "::error::The fork APK is signed with the Android debug key"
+            exit 1
+          fi
+          printf '%s\n' "$certs"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fork-apk
+          path: dist/lm-chat-fork-*.apk
+          if-no-files-found: error
 
   windows:
     name: Windows installer
@@ -114,12 +216,11 @@ jobs:
       WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
       WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag || github.ref }}
-          persist-credentials: false
 
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+      - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
@@ -156,19 +257,6 @@ jobs:
             "LMCHAT_WINDOWS_PUBLISHER=$publisher" |
               Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           }
-          if ($thumbprint) {
-            $signtool = Get-ChildItem `
-              "${env:ProgramFiles(x86)}\Windows Kits\10\bin" `
-              -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
-              Where-Object { $_.FullName -match '\\x64\\' } |
-              Sort-Object FullName -Descending |
-              Select-Object -First 1
-            if (-not $signtool) {
-              throw 'signtool.exe not found in the Windows SDK'
-            }
-            $signtool.Directory.FullName |
-              Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-          }
 
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
@@ -194,12 +282,9 @@ jobs:
           $signature = Get-AuthenticodeSignature $installer.FullName
           if ($signature.Status -ne 'Valid') {
             Write-Warning "Installer is $($signature.Status); auto-update will reject it."
-            "::warning title=Unsigned installer::The Windows installer has no valid signature. Auto-update will reject it."
-          } else {
-            "Installer signed by $($signature.SignerCertificate.Subject)"
           }
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@v4
         with:
           name: windows
           path: |
@@ -207,105 +292,42 @@ jobs:
             dist/lm-chat-windows-x64.zip
           if-no-files-found: error
 
-  android:
-    name: Android APKs
+  linux:
+    name: Linux archive
     needs: [validate, test]
     runs-on: ubuntu-latest
-    env:
-      KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-      KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-      KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag || github.ref }}
-          persist-credentials: false
 
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
-        with:
-          distribution: temurin
-          java-version: "17"
+      - name: Install the Linux toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            clang cmake ninja-build pkg-config \
+            libgtk-3-dev libsecret-1-dev liblzma-dev
 
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+      - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Require the release keystore
+      - name: Build and package
+        shell: bash
         run: |
           set -euo pipefail
-          missing=()
-          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
-            if [ -z "${!name}" ]; then missing+=("$name"); fi
-          done
-          if [ "${#missing[@]}" -gt 0 ]; then
-            echo "::error::Missing Android release secrets: ${missing[*]}"
-            exit 1
-          fi
-
-      - name: Configure release signing
-        run: |
-          set -euo pipefail
-          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' |
-            base64 --decode > android/app/release.jks
-          {
-            printf 'storePassword=%s\n' "$KEYSTORE_PASSWORD"
-            printf 'keyPassword=%s\n' "$KEY_PASSWORD"
-            printf 'keyAlias=%s\n' "$KEY_ALIAS"
-            printf 'storeFile=release.jks\n'
-          } > android/key.properties
-          chmod 600 android/key.properties android/app/release.jks
-
-      - name: Build the APKs
-        run: |
-          set -euo pipefail
+          flutter pub get
+          flutter build linux --release
           mkdir -p dist
-          flutter build apk --release
-          cp build/app/outputs/flutter-apk/app-release.apk \
-            dist/lm-chat-universal.apk
-          flutter build apk --release --split-per-abi
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \
-            dist/lm-chat-arm64-v8a.apk
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk \
-            dist/lm-chat-armeabi-v7a.apk
-          cp build/app/outputs/flutter-apk/app-x86_64-release.apk \
-            dist/lm-chat-x86_64.apk
+          version="${{ needs.validate.outputs.version }}"
+          tar -czf "dist/lm-chat-${version}-linux-x64.tar.gz" \
+            -C build/linux/x64/release/bundle .
 
-      - name: Verify the signatures
-        run: |
-          set -euo pipefail
-          apksigner="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" \
-            -name apksigner -type f | sort | tail -1)"
-          universal="$("$apksigner" verify --print-certs \
-            dist/lm-chat-universal.apk)"
-          digest="$(printf '%s\n' "$universal" |
-            sed -n 's/.*SHA-256 digest: //p' | head -1)"
-          if [ -z "$digest" ]; then
-            echo "::error::The universal APK is not signed"
-            exit 1
-          fi
-          if printf '%s\n' "$universal" | grep -qi 'Android Debug'; then
-            echo "::error::The APKs are signed with the Android debug key"
-            exit 1
-          fi
-          for apk in dist/*.apk; do
-            other="$("$apksigner" verify --print-certs "$apk" |
-              sed -n 's/.*SHA-256 digest: //p' | head -1)"
-            if [ "$other" != "$digest" ]; then
-              echo "::error::$apk is signed with a different key"
-              exit 1
-            fi
-          done
-          printf '%s\n' "$universal"
-
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@v4
         with:
-          name: android
-          path: dist/*.apk
+          name: linux
+          path: dist/lm-chat-*-linux-x64.tar.gz
           if-no-files-found: error
 
   relay:
@@ -316,12 +338,11 @@ jobs:
       run:
         working-directory: tools/lm-relay
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag || github.ref }}
-          persist-credentials: false
 
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+      - uses: actions/setup-go@v5
         with:
           go-version: "1.26"
           cache-dependency-path: tools/lm-relay/go.sum
@@ -359,7 +380,7 @@ jobs:
           cp deploy/windows/install-agent.ps1 ../../dist/install-agent.ps1
           cp deploy/windows/uninstall-agent.ps1 ../../dist/uninstall-agent.ps1
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@v4
         with:
           name: relay
           path: dist/*
@@ -367,46 +388,50 @@ jobs:
 
   publish:
     name: Publish GitHub Release
-    needs: [validate, test, windows, android, relay]
+    needs: [validate, test, official-apk, fork-apk, windows, linux, relay]
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag || github.ref }}
-          persist-credentials: false
 
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@v4
         with:
           path: release-assets
           merge-multiple: true
 
-      - name: Write the checksums
+      - name: Checksums and update manifest
+        shell: bash
         run: |
           set -euo pipefail
-          cd release-assets
-          sha256sum * > SHA256SUMS
-          cat SHA256SUMS
+          tag="${{ needs.validate.outputs.tag }}"
+          python3 tools/release_version.py manifest "$tag" \
+            --assets-dir release-assets \
+            --out-dir release-assets
+          {
+            cat "release-notes/${tag}.md"
+            echo
+            echo "## SHA-256"
+            echo
+            echo '```'
+            cat release-assets/SHA256SUMS
+            echo '```'
+          } > release-body.md
 
       - name: Publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.validate.outputs.tag }}
-          VERSION: ${{ needs.validate.outputs.version }}
           PRERELEASE: ${{ inputs.prerelease }}
         run: |
           set -euo pipefail
-          notes=(--generate-notes)
-          if [ -f "release-notes/$TAG.md" ]; then
-            notes=(--notes-file "release-notes/$TAG.md")
-          fi
           flags=()
           if [ "$PRERELEASE" = "true" ]; then
             flags+=(--prerelease)
           fi
           gh release create "$TAG" \
             --verify-tag \
-            --title "LM Chat $VERSION" \
-            "${notes[@]}" "${flags[@]}" \
+            --title "Colibri-LMChat $TAG" \
+            --notes-file release-body.md \
+            "${flags[@]}" \
             release-assets/*

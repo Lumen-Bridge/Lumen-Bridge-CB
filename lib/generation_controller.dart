@@ -120,7 +120,10 @@ class GenerationController {
 
     // Tools are only executed by the native endpoint; bridge jobs and
     // structured output stay on the OpenAI-compatible one.
-    final useMcp = server.hasMcp && !chat.responseFormat.isStructured;
+    final useMcp =
+        server.supportsMcp &&
+        server.hasMcp &&
+        !chat.responseFormat.isStructured;
     if (useMcp) {
       yield* client.streamChatWithMcp(
         server: server,
@@ -138,6 +141,7 @@ class GenerationController {
     }
 
     var useBridge =
+        server.supportsBridge &&
         server.hasBridge &&
         server.chatViaBridge &&
         !_bridgeChatDisabled.contains(server.id);

@@ -57,7 +57,9 @@ const providerPresets = <ProviderPreset>[
 ];
 
 String providerLabel(ServerProtocol protocol) => switch (protocol) {
+  ServerProtocol.auto => L10n.t('Авто (определить при подключении)'),
   ServerProtocol.lmStudio => L10n.t('LM Studio (нативный API)'),
+  ServerProtocol.colibri => 'colibri',
   ServerProtocol.openAiChat => 'OpenAI · Chat Completions',
   ServerProtocol.openAiResponses => 'OpenAI · Responses',
   ServerProtocol.anthropic => 'Anthropic · Messages',
@@ -157,11 +159,18 @@ class ProviderConnectionFields extends StatelessWidget {
                 ? (protocol == ServerProtocol.anthropic
                       ? 'https://api.anthropic.com'
                       : 'https://api.openai.com')
+                : protocol == ServerProtocol.colibri
+                ? 'http://127.0.0.1:8000'
                 : 'http://192.168.1.50:1234',
             helperText: _external
                 ? L10n.t('Без /v1 — приложение добавит путь само.')
                 : relayMode
                 ? L10n.t('Хранится для смешанного режима.')
+                : protocol == ServerProtocol.colibri
+                ? L10n.t(
+                    'Локальный запуск — http://127.0.0.1:8000; для '
+                    'удалённого colibri — http://IP:8000.',
+                  )
                 : null,
           ),
         ),

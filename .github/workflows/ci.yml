@@ -14,11 +14,6 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
 
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
-        with:
-          distribution: temurin
-          java-version: "17"
-
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
         with:
           # Keep CI aligned with the toolchain used to format and test the app.
@@ -49,20 +44,9 @@ jobs:
       - name: Dependency report
         run: flutter pub outdated || true
 
-      - name: Build debug APK
-        run: flutter build apk --debug
-
-      - name: Build release APK with the CI debug key
-        env:
-          LMCHAT_ALLOW_DEBUG_SIGNING: "1"
-        run: flutter build apk --release
-
-      - name: Verify release APK signature
-        run: |
-          apksigner=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" \
-            -name apksigner -type f | sort | tail -1)
-          "$apksigner" verify --print-certs \
-            build/app/outputs/flutter-apk/app-release.apk
+      # The fork does not build an Android APK: releases attach the official
+      # lm-chat-universal.apk from creator-mine/lm-chat. Desktop builds are
+      # covered by the Windows job and by release.yml.
 
   windows:
     runs-on: windows-latest

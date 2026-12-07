@@ -153,12 +153,13 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Подключение к LM Studio',
+          'Подключение к серверу',
           style: Theme.of(context).textTheme.titleLarge,
         ),
         const SizedBox(height: 5),
         Text(
-          'Укажите адрес компьютера в локальной сети.',
+          'LM Studio, colibri или другой OpenAI-совместимый сервер '
+          'в локальной сети.',
           style: Theme.of(context).textTheme.bodySmall
               ?.copyWith(color: scheme.onSurfaceVariant),
         ),
@@ -168,8 +169,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           keyboardType: TextInputType.url,
           autocorrect: false,
           decoration: InputDecoration(
-            labelText: L10n.t('Адрес LM Studio'),
-            hintText: 'http://192.168.1.50:1234',
+            labelText: L10n.t('Адрес сервера'),
+            hintText: L10n.t('http://192.168.1.50:1234 или :8000'),
             prefixIcon: const Icon(Icons.computer_rounded, size: 20),
           ),
         ),
@@ -256,17 +257,18 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      'Подготовка LM Studio',
+                      'LM Studio или colibri',
                       style: Theme.of(context).textTheme.titleSmall,
                     ),
                   ],
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  '1. Developer → Start Server (порт 1234).\n'
-                  '2. Включите «Serve on Local Network».\n'
-                  '3. IP на Ubuntu: hostname -I.\n'
-                  '4. Телефон и ПК – в одной Wi-Fi сети.',
+                  'LM Studio: Developer → Start Server (порт 1234), '
+                  'разрешите доступ по локальной сети.\n'
+                  'colibri: `coli serve --host 0.0.0.0 --port 8000 '
+                  '--api-key ...`.\n'
+                  'IP на Ubuntu: hostname -I. Телефон и ПК — в одной Wi-Fi сети.',
                   style: Theme.of(context).textTheme.bodySmall
                       ?.copyWith(height: 1.55, color: scheme.onSurfaceVariant),
                 ),

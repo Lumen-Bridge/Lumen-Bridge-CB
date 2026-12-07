@@ -1,9 +1,10 @@
-**LM Chat**
+**Colib-LMChat**
 
 - [Главная](https://github.com/creator-mine/lm-chat/wiki)
 - [Installation](https://github.com/creator-mine/lm-chat/wiki/Installation)
 - [Updating](https://github.com/creator-mine/lm-chat/wiki/Updating)
 - [LM-Studio](https://github.com/creator-mine/lm-chat/wiki/LM-Studio)
+- [colibri](https://github.com/creator-mine/lm-chat/wiki/Colibri)
 - [Bridge](https://github.com/creator-mine/lm-chat/wiki/Bridge)
 - [Синхронизация](https://github.com/creator-mine/lm-chat/wiki/Sync)
 - [Аккаунты relay](https://github.com/creator-mine/lm-chat/wiki/Accounts)
@@ -18,6 +19,6 @@
 
 **Ссылки**
 
-- [Репозиторий](https://github.com/creator-mine/lm-chat)
+- [Репозиторий](https://github.com/ShorkAlartim/Colib-LMChat)
 - [Плагин lm-computer](https://github.com/creator-mine/lm-computer/wiki)
-- [Releases](https://github.com/creator-mine/lm-chat/releases)
+- [Releases](https://github.com/ShorkAlartim/Colib-LMChat/releases)
