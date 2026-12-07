@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../app_state.dart';
@@ -9,6 +10,7 @@ import '../sync/crypto.dart';
 import '../sync/models.dart';
 import '../sync/relay_sync.dart';
 import '../sync/service.dart';
+import '../widgets/relay_account_dialog.dart';
 
 class SyncScreen extends StatefulWidget {
   const SyncScreen({super.key});
@@ -280,301 +282,372 @@ class _SyncScreenState extends State<SyncScreen> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
+  Future<void> _refreshAll() async {
+    if (_relay.enabled) {
+      await _relay.syncNow();
+    }
+    if (_sync.enabled) {
+      try {
+        await _sync.syncNow();
+      } catch (_) {
+        // The sync service reports its own errors.
+      }
+    }
+  }
+
+  Future<void> _addRelayAccount() async {
+    final result = await showRelayAccountDialog(context);
+    if (!mounted || result == null || !result.ok) return;
+    final account = result.account;
+    if (account == null) return;
+    await _relay.selectAccount(account);
+    await _relay.setEnabled(true);
+    if (mounted) _snack('Relay-аккаунт подключён');
+  }
+
+  _StatusInfo _relayStatus(RelayChatSync relay, ColorScheme scheme) {
+    if (!relay.enabled) {
+      return _StatusInfo('Выключена', scheme.outline, Icons.cloud_off_rounded);
+    }
+    if (relay.error != null) {
+      return _StatusInfo('Ошибка', scheme.error, Icons.error_outline_rounded);
+    }
+    if (relay.syncing) {
+      return _StatusInfo('Синхронизация…', scheme.primary, Icons.sync_rounded);
+    }
+    if (relay.waitingForKey) {
+      return _StatusInfo(
+        'Ожидание ключа',
+        scheme.tertiary,
+        Icons.key_off_rounded,
+      );
+    }
+    if (relay.lastSync != null) {
+      return _StatusInfo(
+        'Синхронизировано',
+        scheme.primary,
+        Icons.cloud_done_rounded,
+      );
+    }
+    return _StatusInfo('Готово', scheme.primary, Icons.cloud_queue_rounded);
+  }
+
+  String _relativeTime(DateTime value) {
+    final local = value.toLocal();
+    final diff = DateTime.now().difference(local);
+    if (diff.inSeconds < 45) return 'только что';
+    if (diff.inMinutes < 60) return '${diff.inMinutes} мин назад';
+    if (diff.inHours < 24) return '${diff.inHours} ч назад';
+    if (diff.inDays == 1) return 'вчера';
+    if (diff.inDays < 7) return '${diff.inDays} дн назад';
+    return _time(local);
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = context.read<AppState>();
     final sync = app.sync;
-    final relayAccountId =
-        app.data.relayAccounts.any(
-          (account) => account.id == app.relaySync.accountId,
-        )
-        ? app.relaySync.accountId
-        : (app.data.relayAccounts.isNotEmpty
-              ? app.data.relayAccounts.first.id
-              : '');
+    final relay = app.relaySync;
+    final accounts = app.data.relayAccounts;
+    final account = accounts.isEmpty
+        ? null
+        : accounts.firstWhere(
+            (item) => item.id == relay.accountId,
+            orElse: () => accounts.first,
+          );
     final scheme = Theme.of(context).colorScheme;
+    final status = _relayStatus(relay, scheme);
+
     return Scaffold(
       appBar: AppBar(title: const Text('Синхронизация')),
       body: AnimatedBuilder(
-        animation: Listenable.merge([sync, app.relaySync]),
-        builder: (context, _) => ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-          children: [
-            Card(
-              child: Column(
-                children: [
-                  SwitchListTile(
-                    secondary: const Icon(Icons.sync_rounded),
-                    title: const Text('Синхронизация по локальной сети'),
-                    subtitle: const Text(
-                      'Чаты и серверы между устройствами в одной сети',
-                    ),
-                    value: sync.enabled,
-                    onChanged: _busy ? null : _setEnabled,
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(Icons.badge_outlined),
-                    title: const Text('Имя устройства'),
-                    subtitle: Text(sync.deviceName),
-                    trailing: const Icon(Icons.edit_outlined, size: 18),
-                    onTap: _setName,
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.fingerprint_rounded),
-                    title: const Text('ID устройства'),
-                    subtitle: Text(
-                      sync.deviceId.isEmpty
-                          ? 'ещё не создан'
-                          : syncShortId(sync.deviceId),
-                      style: const TextStyle(fontFamily: 'JetBrainsMono'),
-                    ),
-                  ),
-                  ListTile(
-                    leading: Icon(
-                      sync.discoveryAvailable
-                          ? Icons.wifi_tethering_rounded
-                          : Icons.wifi_off_rounded,
-                    ),
-                    title: Text(
-                      sync.discoveryAvailable
-                          ? 'Поиск по LAN доступен'
-                          : 'Поиск по LAN недоступен',
-                    ),
-                    subtitle: Text(
-                      sync.listenerPort > 0
-                          ? 'Порт: ${sync.listenerPort}'
-                          : 'Слушатель не запущен',
-                    ),
-                    trailing: TextButton(
-                      onPressed: sync.enabled ? _showAddresses : null,
-                      child: const Text('Адрес'),
-                    ),
-                  ),
-                  const Divider(height: 1),
-                  SwitchListTile(
-                    secondary: const Icon(Icons.play_circle_outline_rounded),
-                    title: const Text('Автосинхронизация при старте'),
-                    value: sync.autoStart,
-                    onChanged: sync.enabled
-                        ? (value) => sync.setAutoStart(value)
-                        : null,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            Card(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.devices_rounded,
-                          size: 18,
-                          color: scheme.primary,
-                        ),
-                        const SizedBox(width: 8),
-                        const Text(
-                          'Сопряжённые устройства',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        const Spacer(),
-                        Text(
-                          '${sync.pairedPeers.length}',
-                          style: TextStyle(color: scheme.onSurfaceVariant),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (sync.pairedPeers.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
-                      child: Text(
-                        'Пока никого. Нажмите «Найти устройства» на обоих '
-                        'устройствах и сравните 8 цифр.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    )
-                  else
-                    for (final peer in sync.pairedPeers)
-                      ListTile(
-                        leading: CircleAvatar(
-                          radius: 16,
-                          child: Text(
-                            peer.name.isEmpty
-                                ? '?'
-                                : peer.name.substring(0, 1).toUpperCase(),
+        animation: Listenable.merge([sync, relay]),
+        builder: (context, _) => RefreshIndicator(
+          onRefresh: _refreshAll,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            children: [
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: scheme.primaryContainer.withValues(
+                                alpha: 0.55,
+                              ),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Icon(
+                              Icons.cloud_sync_rounded,
+                              color: scheme.primary,
+                            ),
                           ),
-                        ),
-                        title: Text(peer.name),
-                        subtitle: Text(
-                          [
-                            sync.peerStatusLabel(peer.deviceId),
-                            if (peer.lastSync != null)
-                              'последняя: ${_time(peer.lastSync!)}',
-                          ].join(' · '),
-                        ),
-                        trailing: IconButton(
-                          onPressed: () => _forget(peer),
-                          icon: const Icon(Icons.link_off_rounded, size: 18),
-                          tooltip: L10n.t('Забыть'),
-                        ),
+                          const SizedBox(width: 12),
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Синхронизация чатов',
+                                  style: TextStyle(fontWeight: FontWeight.w600),
+                                ),
+                                SizedBox(height: 2),
+                                Text(
+                                  'E2E между устройствами аккаунта',
+                                  style: TextStyle(fontSize: 12),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Switch(
+                            value: relay.enabled,
+                            onChanged: accounts.isEmpty || _busy
+                                ? null
+                                : _relaySetEnabled,
+                          ),
+                        ],
                       ),
-                  const Divider(height: 1),
-                  Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Wrap(
-                      spacing: 4,
-                      runSpacing: 4,
-                      children: [
-                        TextButton.icon(
-                          onPressed: sync.enabled && !_busy ? _scan : null,
-                          icon: const Icon(Icons.search_rounded, size: 18),
-                          label: const Text('Найти устройства'),
-                        ),
-                        TextButton.icon(
-                          onPressed: sync.enabled && !_busy
-                              ? () async {
-                                  final address = await _askAddress();
-                                  if (address != null) {
-                                    await _pairAddress(address);
-                                  }
-                                }
-                              : null,
-                          icon: const Icon(Icons.add_link_rounded, size: 18),
-                          label: const Text('По адресу'),
-                        ),
-                        FilledButton.icon(
-                          onPressed: sync.enabled && !_busy ? _syncNow : null,
-                          icon: const Icon(Icons.sync_rounded, size: 18),
-                          label: const Text('Синхронизировать'),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          _StatusChip(
+                            label: status.label,
+                            color: status.color,
+                            icon: status.icon,
+                            spinning: relay.syncing,
+                          ),
+                          const Spacer(),
+                          if (relay.enabled && relay.lastSync != null)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'обновлено',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                                Text(
+                                  ' ${_relativeTime(relay.lastSync!)}',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                        ],
+                      ),
+                      if (account != null) ...[
+                        const SizedBox(height: 4),
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.person_outline_rounded),
+                          title: Text(
+                            account.displayName.isNotEmpty
+                                ? account.displayName
+                                : account.username,
+                          ),
+                          subtitle: Text(account.normalizedUrl),
+                          trailing: accounts.length > 1
+                              ? DropdownButtonHideUnderline(
+                                  child: DropdownButton<String>(
+                                    value: account.id,
+                                    isDense: true,
+                                    items: [
+                                      for (final item in accounts)
+                                        DropdownMenuItem(
+                                          value: item.id,
+                                          child: Text(item.username),
+                                        ),
+                                    ],
+                                    onChanged: _busy
+                                        ? null
+                                        : (value) {
+                                            if (value == null) return;
+                                            final selected = accounts
+                                                .firstWhere(
+                                                  (item) => item.id == value,
+                                                );
+                                            unawaited(
+                                              _relay.selectAccount(selected),
+                                            );
+                                          },
+                                  ),
+                                )
+                              : Icon(
+                                  Icons.verified_rounded,
+                                  color: scheme.primary,
+                                ),
                         ),
                       ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            Card(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SwitchListTile(
-                    secondary: const Icon(Icons.cloud_sync_rounded),
-                    title: const Text('Синхронизация через relay'),
-                    subtitle: Text(
-                      app.data.relayAccounts.isEmpty
-                          ? 'Сначала добавьте relay-аккаунт'
-                          : 'Чаты и вложения E2E между устройствами аккаунта',
-                    ),
-                    value: app.relaySync.enabled,
-                    onChanged: app.data.relayAccounts.isEmpty || _busy
-                        ? null
-                        : _relaySetEnabled,
-                  ),
-                  if (app.relaySync.enabled) ...[
-                    const Divider(height: 1),
-                    if (app.data.relayAccounts.length > 1)
-                      ListTile(
-                        leading: const Icon(Icons.account_circle_outlined),
-                        title: const Text('Аккаунт'),
-                        trailing: DropdownButton<String>(
-                          value: relayAccountId,
-                          underline: const SizedBox.shrink(),
-                          items: [
-                            for (final account in app.data.relayAccounts)
-                              DropdownMenuItem(
-                                value: account.id,
-                                child: Text(account.username),
+                      if (relay.enabled) ...[
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            _MetaText(
+                              icon: Icons.devices_rounded,
+                              text: L10n.tf('Устройств: {count}', {
+                                'count': '${relay.devices.length}',
+                              }),
+                            ),
+                            const _MetaText(
+                              icon: Icons.lock_outline_rounded,
+                              text: 'E2E',
+                            ),
+                            if (relay.usageBytes > 0)
+                              _MetaText(
+                                icon: Icons.attach_file_rounded,
+                                text: _size(relay.usageBytes),
                               ),
                           ],
-                          onChanged: _busy
-                              ? null
-                              : (value) {
-                                  if (value == null) return;
-                                  final account = app.data.relayAccounts
-                                      .firstWhere((item) => item.id == value);
-                                  app.relaySync.selectAccount(account);
-                                },
                         ),
-                      ),
-                    ListTile(
-                      leading: Icon(
-                        app.relaySync.syncing
-                            ? Icons.sync_rounded
-                            : Icons.cloud_done_rounded,
-                      ),
-                      title: Text(app.relaySync.statusText),
-                      subtitle: Text(
-                        app.relaySync.error ??
-                            [
-                              if (app.relaySync.lastSync != null)
-                                'последняя: ${_time(app.relaySync.lastSync!)}',
-                              if (app.relaySync.usageBytes > 0)
-                                'вложения: ${_size(app.relaySync.usageBytes)}',
-                            ].join(' · '),
-                      ),
-                      trailing: FilledButton.tonalIcon(
-                        onPressed: !_busy && !app.relaySync.syncing
-                            ? _relaySyncNow
-                            : null,
-                        icon: const Icon(Icons.sync_rounded, size: 18),
-                        label: const Text('Сейчас'),
-                      ),
-                    ),
-                    if (app.relaySync.waitingForKey)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                        child: Text(
-                          'Ключ ещё не пришёл. Откройте LM Chat на другом '
-                          'устройстве этого аккаунта — оно передаст ключ '
-                          'автоматически.',
+                        if (relay.error != null) ...[
+                          const SizedBox(height: 4),
+                          _ErrorBanner(
+                            message: relay.error!,
+                            onRetry: _busy || relay.syncing
+                                ? null
+                                : _relaySyncNow,
+                          ),
+                        ],
+                        if (relay.waitingForKey) ...[
+                          const SizedBox(height: 8),
+                          _HintBox(
+                            icon: Icons.key_off_rounded,
+                            text:
+                                'Ключ ещё не пришёл. Откройте LM Chat на '
+                                'другом устройстве этого аккаунта — оно '
+                                'передаст ключ автоматически.',
+                            color: scheme.tertiary,
+                            background: scheme.tertiaryContainer,
+                          ),
+                        ],
+                        const SizedBox(height: 12),
+                        FilledButton.icon(
+                          onPressed: _busy || relay.syncing
+                              ? null
+                              : _relaySyncNow,
+                          icon: relay.syncing
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.sync_rounded, size: 18),
+                          label: Text(
+                            relay.syncing
+                                ? 'Синхронизация…'
+                                : 'Синхронизировать',
+                          ),
+                        ),
+                      ] else ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          accounts.isEmpty
+                              ? 'Добавьте relay-аккаунт, чтобы '
+                                    'синхронизировать чаты и вложения между '
+                                    'устройствами.'
+                              : 'Включите синхронизацию, чтобы чаты и '
+                                    'вложения появлялись на других '
+                                    'устройствах аккаунта.',
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: 12.5,
                             color: scheme.onSurfaceVariant,
                           ),
                         ),
-                      ),
-                    if (app.relaySync.devices.isNotEmpty) ...[
-                      const Divider(height: 1),
-                      for (final device in app.relaySync.devices)
+                        if (accounts.isEmpty) ...[
+                          const SizedBox(height: 12),
+                          FilledButton.icon(
+                            onPressed: _busy ? null : _addRelayAccount,
+                            icon: const Icon(Icons.add_rounded, size: 18),
+                            label: const Text('Добавить relay-аккаунт'),
+                          ),
+                        ],
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _CardHeader(
+                      icon: Icons.devices_rounded,
+                      title: 'Устройства',
+                      trailing: '${relay.devices.length}',
+                    ),
+                    if (relay.devices.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                        child: Text(
+                          relay.enabled
+                              ? 'Пока нет других устройств. Войдите в тот '
+                                    'же relay-аккаунт на втором устройстве и '
+                                    'включите синхронизацию — ключ придёт '
+                                    'автоматически.'
+                              : 'Включите синхронизацию через relay, чтобы '
+                                    'увидеть устройства аккаунта.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      )
+                    else
+                      for (final device in relay.devices)
                         ListTile(
-                          dense: true,
                           leading: CircleAvatar(
-                            radius: 15,
+                            radius: 16,
                             child: Text(
                               device.name.isEmpty
                                   ? '?'
                                   : device.name.substring(0, 1).toUpperCase(),
                             ),
                           ),
-                          title: Text(
-                            device.id == app.relaySync.deviceId
-                                ? '${device.name} · это устройство'
-                                : device.name,
+                          title: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  device.name,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              if (device.id == relay.deviceId) ...[
+                                const SizedBox(width: 6),
+                                const _TinyBadge(label: 'это устройство'),
+                              ],
+                            ],
                           ),
                           subtitle: Text(
                             [
-                              syncShortId(device.id),
-                              if (device.revoked)
-                                'отключено'
-                              else if (device.hasKey)
-                                'ключ есть'
-                              else
-                                'ожидает ключ',
+                              device.revoked
+                                  ? 'Отключено'
+                                  : device.hasKey
+                                  ? 'Ключ есть'
+                                  : 'Ожидает ключ',
+                              if (device.lastSeenAt > 0)
+                                'последняя активность: '
+                                    '${_relativeTime(DateTime.fromMillisecondsSinceEpoch(device.lastSeenAt))}',
                             ].join(' · '),
                           ),
                           trailing:
-                              !device.revoked &&
-                                  device.id != app.relaySync.deviceId
+                              !device.revoked && device.id != relay.deviceId
                               ? IconButton(
                                   onPressed: _busy
                                       ? null
@@ -587,8 +660,161 @@ class _SyncScreenState extends State<SyncScreen> {
                                 )
                               : null,
                         ),
-                    ],
+                    if (relay.enabled)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+                        child: Text(
+                          'Чтобы подключить ещё одно устройство: установите '
+                          'LM Chat, войдите в тот же relay-аккаунт и включите '
+                          'синхронизацию.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: ExpansionTile(
+                  leading: const Icon(Icons.lock_outline_rounded),
+                  title: const Text('Безопасность и ключи'),
+                  subtitle: Text(
+                    account == null
+                        ? 'Доступно после добавления relay-аккаунта'
+                        : 'Ключ восстановления и перенос на новое устройство',
+                  ),
+                  children: [
                     const Divider(height: 1),
+                    ListTile(
+                      enabled: account != null,
+                      leading: const Icon(Icons.key_rounded),
+                      title: const Text('Ключ восстановления'),
+                      subtitle: const Text('Показать и скопировать'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: account == null ? null : _showRecoveryKey,
+                    ),
+                    ListTile(
+                      enabled: account != null,
+                      leading: const Icon(Icons.keyboard_rounded),
+                      title: const Text('Ввести ключ'),
+                      subtitle: const Text(
+                        'Восстановить доступ без старого устройства',
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: account == null ? null : _restoreKey,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: ExpansionTile(
+                  leading: const Icon(Icons.lan_rounded),
+                  title: const Text('Локальная сеть'),
+                  subtitle: Text(
+                    sync.enabled
+                        ? L10n.tf('Включена · {count} устройств', {
+                            'count': '${sync.pairedPeers.length}',
+                          })
+                        : 'Дополнительный способ без relay',
+                  ),
+                  children: [
+                    const Divider(height: 1),
+                    SwitchListTile(
+                      secondary: const Icon(Icons.sync_rounded),
+                      title: const Text('Синхронизация по локальной сети'),
+                      subtitle: const Text(
+                        'Чаты и серверы между устройствами в одной сети',
+                      ),
+                      value: sync.enabled,
+                      onChanged: _busy ? null : _setEnabled,
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.badge_outlined),
+                      title: const Text('Имя устройства'),
+                      subtitle: Text(sync.deviceName),
+                      trailing: const Icon(Icons.edit_outlined, size: 18),
+                      onTap: _setName,
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.fingerprint_rounded),
+                      title: const Text('ID устройства'),
+                      subtitle: Text(
+                        sync.deviceId.isEmpty
+                            ? 'ещё не создан'
+                            : syncShortId(sync.deviceId),
+                        style: const TextStyle(fontFamily: 'JetBrainsMono'),
+                      ),
+                    ),
+                    ListTile(
+                      leading: Icon(
+                        sync.discoveryAvailable
+                            ? Icons.wifi_tethering_rounded
+                            : Icons.wifi_off_rounded,
+                      ),
+                      title: Text(
+                        sync.discoveryAvailable
+                            ? 'Поиск по LAN доступен'
+                            : 'Поиск по LAN недоступен',
+                      ),
+                      subtitle: Text(
+                        sync.listenerPort > 0
+                            ? 'Порт: ${sync.listenerPort}'
+                            : 'Слушатель не запущен',
+                      ),
+                      trailing: TextButton(
+                        onPressed: sync.enabled ? _showAddresses : null,
+                        child: const Text('Адрес'),
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    _CardHeader(
+                      icon: Icons.devices_rounded,
+                      title: 'Сопряжённые устройства',
+                      trailing: '${sync.pairedPeers.length}',
+                    ),
+                    if (sync.pairedPeers.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: Text(
+                          'Пока никого. Нажмите «Найти устройства» на обоих '
+                          'устройствах и сравните 8 цифр.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      )
+                    else
+                      for (final peer in sync.pairedPeers)
+                        ListTile(
+                          leading: CircleAvatar(
+                            radius: 16,
+                            child: Text(
+                              peer.name.isEmpty
+                                  ? '?'
+                                  : peer.name.substring(0, 1).toUpperCase(),
+                            ),
+                          ),
+                          title: Text(peer.name),
+                          subtitle: Text(
+                            [
+                              sync.peerStatusLabel(peer.deviceId),
+                              if (peer.lastSync != null)
+                                'последняя: ${_time(peer.lastSync!)}',
+                            ].join(' · '),
+                          ),
+                          trailing: IconButton(
+                            onPressed: () => _forget(peer),
+                            icon: const Icon(Icons.link_off_rounded, size: 18),
+                            tooltip: L10n.t('Забыть'),
+                          ),
+                        ),
                     Padding(
                       padding: const EdgeInsets.all(8),
                       child: Wrap(
@@ -596,57 +822,92 @@ class _SyncScreenState extends State<SyncScreen> {
                         runSpacing: 4,
                         children: [
                           TextButton.icon(
-                            onPressed: _showRecoveryKey,
-                            icon: const Icon(Icons.key_rounded, size: 18),
-                            label: const Text('Ключ восстановления'),
+                            onPressed: sync.enabled && !_busy ? _scan : null,
+                            icon: const Icon(Icons.search_rounded, size: 18),
+                            label: const Text('Найти устройства'),
                           ),
                           TextButton.icon(
-                            onPressed: _restoreKey,
-                            icon: const Icon(Icons.keyboard_rounded, size: 18),
-                            label: const Text('Ввести ключ'),
+                            onPressed: sync.enabled && !_busy
+                                ? () async {
+                                    final address = await _askAddress();
+                                    if (address != null) {
+                                      await _pairAddress(address);
+                                    }
+                                  }
+                                : null,
+                            icon: const Icon(Icons.add_link_rounded, size: 18),
+                            label: const Text('По адресу'),
+                          ),
+                          FilledButton.icon(
+                            onPressed: sync.enabled && !_busy ? _syncNow : null,
+                            icon: const Icon(Icons.sync_rounded, size: 18),
+                            label: const Text('Синхронизировать'),
                           ),
                         ],
                       ),
                     ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Что синхронизируется',
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'По локальной сети: чаты и серверы без токенов. '
-                      'Через relay: чаты, вложения и удаления в '
-                      'зашифрованном виде.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Оба приложения должны быть открыты в одной сети. '
-                      'При первом сопряжении сравните 8 цифр на двух экранах.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: scheme.onSurfaceVariant,
-                      ),
+                    const Divider(height: 1),
+                    SwitchListTile(
+                      secondary: const Icon(Icons.play_circle_outline_rounded),
+                      title: const Text('Автосинхронизация при старте'),
+                      value: sync.autoStart,
+                      onChanged: sync.enabled
+                          ? (value) => sync.setAutoStart(value)
+                          : null,
                     ),
                   ],
                 ),
               ),
-            ),
-          ],
+              const SizedBox(height: 12),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Что синхронизируется',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 10),
+                      const Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _InfoChip(
+                            icon: Icons.chat_bubble_outline_rounded,
+                            label: 'Чаты',
+                          ),
+                          _InfoChip(
+                            icon: Icons.attach_file_rounded,
+                            label: 'Вложения',
+                          ),
+                          _InfoChip(
+                            icon: Icons.delete_outline_rounded,
+                            label: 'Удаления',
+                          ),
+                          _InfoChip(
+                            icon: Icons.lock_outline_rounded,
+                            label: 'E2E',
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Relay хранит только шифротекст. Ключи не покидают '
+                        'устройства в открытом виде. Локальная сеть '
+                        'дополнительно переносит чаты и серверы без токенов.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -708,7 +969,17 @@ class _SyncScreenState extends State<SyncScreen> {
           ],
         ),
         actions: [
-          TextButton(
+          TextButton.icon(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: key));
+              if (!context.mounted) return;
+              Navigator.of(context).pop();
+              _snack('Ключ скопирован');
+            },
+            icon: const Icon(Icons.copy_rounded, size: 18),
+            label: const Text('Скопировать'),
+          ),
+          FilledButton(
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('Закрыть'),
           ),
@@ -789,5 +1060,238 @@ class _SyncScreenState extends State<SyncScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+}
+
+class _StatusInfo {
+  const _StatusInfo(this.label, this.color, this.icon);
+
+  final String label;
+  final Color color;
+  final IconData icon;
+}
+
+class _StatusChip extends StatelessWidget {
+  const _StatusChip({
+    required this.label,
+    required this.color,
+    required this.icon,
+    this.spinning = false,
+  });
+
+  final String label;
+  final Color color;
+  final IconData icon;
+  final bool spinning;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (spinning)
+            SizedBox(
+              width: 12,
+              height: 12,
+              child: CircularProgressIndicator(strokeWidth: 2, color: color),
+            )
+          else
+            Icon(icon, size: 14, color: color),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MetaText extends StatelessWidget {
+  const _MetaText({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: scheme.onSurfaceVariant),
+        const SizedBox(width: 4),
+        Text(
+          text,
+          style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+        ),
+      ],
+    );
+  }
+}
+
+class _TinyBadge extends StatelessWidget {
+  const _TinyBadge({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w600,
+          color: scheme.onPrimaryContainer,
+        ),
+      ),
+    );
+  }
+}
+
+class _ErrorBanner extends StatelessWidget {
+  const _ErrorBanner({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: scheme.errorContainer.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.error_outline_rounded, size: 18, color: scheme.error),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  message,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: scheme.onErrorContainer,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (onRetry != null)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh_rounded, size: 16),
+                label: const Text('Повторить'),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HintBox extends StatelessWidget {
+  const _HintBox({
+    required this.icon,
+    required this.text,
+    required this.color,
+    required this.background,
+  });
+
+  final IconData icon;
+  final String text;
+  final Color color;
+  final Color background;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: background.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 8),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 12.5))),
+        ],
+      ),
+    );
+  }
+}
+
+class _InfoChip extends StatelessWidget {
+  const _InfoChip({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Chip(
+      avatar: Icon(icon, size: 16, color: scheme.primary),
+      label: Text(label),
+      visualDensity: VisualDensity.compact,
+      side: BorderSide(color: scheme.outlineVariant),
+    );
+  }
+}
+
+class _CardHeader extends StatelessWidget {
+  const _CardHeader({required this.icon, required this.title, this.trailing});
+
+  final IconData icon;
+  final String title;
+  final String? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: scheme.primary),
+          const SizedBox(width: 8),
+          Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+          const Spacer(),
+          if (trailing != null)
+            Text(trailing!, style: TextStyle(color: scheme.onSurfaceVariant)),
+        ],
+      ),
+    );
   }
 }

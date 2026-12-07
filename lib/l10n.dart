@@ -1155,6 +1155,56 @@ class L10n {
             'копия останется на устройстве.':
         '«{name}» will no longer receive new keys and chats. The copy it '
         'already downloaded stays on the device.',
+    'E2E между устройствами аккаунта': 'E2E between account devices',
+    'Добавьте relay-аккаунт, чтобы синхронизировать чаты и вложения между '
+            'устройствами.':
+        'Add a relay account to sync chats and attachments between devices.',
+    'Включите синхронизацию, чтобы чаты и вложения появлялись на других '
+            'устройствах аккаунта.':
+        'Enable sync so chats and attachments appear on other account '
+        'devices.',
+    'Добавить relay-аккаунт': 'Add relay account',
+    'Relay-аккаунт подключён': 'Relay account connected',
+    'Пока нет других устройств. Войдите в тот же relay-аккаунт на втором '
+            'устройстве и включите синхронизацию — ключ придёт автоматически.':
+        'No other devices yet. Sign in to the same relay account on the '
+        'second device and enable sync — the key will arrive automatically.',
+    'Включите синхронизацию через relay, чтобы увидеть устройства аккаунта.':
+        'Enable relay sync to see the account devices.',
+    'Чтобы подключить ещё одно устройство: установите LM Chat, войдите в тот '
+            'же relay-аккаунт и включите синхронизацию.':
+        'To connect another device, install LM Chat, sign in to the same '
+        'relay account and enable sync.',
+    'Безопасность и ключи': 'Security and keys',
+    'Доступно после добавления relay-аккаунта':
+        'Available after adding a relay account',
+    'Ключ восстановления и перенос на новое устройство':
+        'Recovery key and moving to a new device',
+    'Показать и скопировать': 'Show and copy',
+    'Восстановить доступ без старого устройства':
+        'Restore access without the old device',
+    'Локальная сеть': 'Local network',
+    'Включена · {count} устройств': 'Enabled · {count} devices',
+    'Дополнительный способ без relay': 'Alternative without relay',
+    'Чаты': 'Chats',
+    'Вложения': 'Attachments',
+    'Удаления': 'Deletions',
+    'Скопировать': 'Copy',
+    'Ключ скопирован': 'Key copied',
+    'Синхронизировано': 'Synced',
+    'Выключена': 'Disabled',
+    'Ожидание ключа': 'Waiting for key',
+    'это устройство': 'this device',
+    'Ключ есть': 'Key present',
+    'Ожидает ключ': 'Waiting for key',
+    'Отключено': 'Disabled',
+    'обновлено': 'updated',
+    'последняя активность:': 'last activity:',
+    'только что': 'just now',
+    'мин назад': 'min ago',
+    'ч назад': 'h ago',
+    'дн назад': 'd ago',
+    'вчера': 'yesterday',
     'Ветка: {title}': 'Branch: {title}',
     'Создать ветку': 'Create branch',
     'Ветка создана': 'Branch created',
