@@ -36,18 +36,12 @@ GitHub Release и артефакты загружены.
 - [ ] **Убрать override `android_file_picker` 2.1.5**, когда `file_picker`
       выпустит совместимую версию.
 
-## P2 — релизы и Linux
-
-Из наработок форка <https://github.com/ShorkAlartim/Colib-LMChat>:
-
-- [ ] **Linux-сборки и релизная автоматизация.** `tar.gz` из CI и
-      `SHA256SUMS` дёшевы; `update.json` не нужен — апдейтер берёт digest
-      из GitHub API. Автообновления Linux в форке нет (`canInstallHere`
-      только Android/Windows); для Linux нужен AppImage/Flatpak, а не
-      `tar.gz`.
-
 ## P3 — позже
 
+- [ ] **Linux-сборки, если решим поддерживать Linux.** Делать через
+      AppImage/Flatpak, а не `tar.gz`: только у них есть нормальное
+      обновление и интеграция с рабочим столом. `update.json` не нужен —
+      апдейтер берёт digest из GitHub API.
 - [ ] Рассмотреть TLS/локальный reverse proxy для `1235`/`1236`/`1237`:
       сейчас токены и чат идут по LAN в cleartext. Внешний доступ закрывает
       relay, но LAN-трафик это не меняет.

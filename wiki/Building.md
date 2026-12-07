@@ -101,43 +101,76 @@ universal и split APK используют один `versionCode`. Без эт�
 получают `1000 × ABI + build`, и universal-APK воспринимается как понижение
 версии — установщик пишет «Пакет недействителен».
 
+## Автоматический релиз
+
+Тег `vX.Y.Z` запускает workflow `Release`. Он:
+
+1. проверяет, что тег, `version` в `pubspec.yaml` и `appVersionLabel`
+   совпадают;
+2. запускает `dart format`, `flutter analyze`, Flutter-тесты и self-tests
+   мостика;
+3. собирает Windows-установщик и portable zip;
+4. собирает universal и split APK из release-keystore;
+5. собирает relay/agent и прикладывает deploy-скрипты;
+6. считает `SHA256SUMS` и создаёт GitHub Release.
+
+Тело релиза берётся из `release-notes/vX.Y.Z.md`. Если файла нет, GitHub
+генерирует заметки из коммитов.
+
+### Секреты
+
+Android — обязательны:
+
+| Секрет | Значение |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | keystore в base64 |
+| `ANDROID_KEYSTORE_PASSWORD` | пароль хранилища |
+| `ANDROID_KEY_ALIAS` | alias ключа |
+| `ANDROID_KEY_PASSWORD` | пароль ключа |
+
+Windows — опционально:
+
+| Секрет | Значение |
+|---|---|
+| `WINDOWS_PFX_BASE64` | PFX с приватным ключом в base64 |
+| `WINDOWS_PFX_PASSWORD` | пароль PFX |
+| `WINDOWS_PUBLISHER` | Subject сертификата; без него берётся из PFX |
+| `WINDOWS_SIGN_CERT` | SHA-1 thumbprint для runner, где сертификат уже установлен |
+
+Без Windows-секретов установщик собирается неподписанным — как и при
+локальной сборке.
+
+Base64 для keystore:
+
+```bash
+base64 -w0 android/app/release.jks
+```
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes('release.jks'))
+```
+
 ## Чек-лист релиза
 
-1. Обновить `version` в `pubspec.yaml`.
-2. `flutter analyze` и `flutter test` — без ошибок.
-3. Собрать APK и EXE, подписать их постоянным ключом/сертификатом.
-4. Проверить, что APK ставится поверх предыдущего релиза, а не требует
-   переустановки.
-5. Посчитать SHA-256:
+1. Обновить `version` в `pubspec.yaml` и `appVersionLabel` в
+   `lib/app_version.dart`.
+2. Добавить `release-notes/vX.Y.Z.md`.
+3. Локально прогнать `flutter analyze` и `flutter test`.
+4. Отправить изменения в `main` и дождаться зелёного CI.
+5. Поставить тег `vX.Y.Z` и отправить его: `git push origin vX.Y.Z`.
+6. Дождаться workflow `Release`, проверить ассеты и `SHA256SUMS`.
+7. Проверить установку APK поверх предыдущей версии и обновление Windows.
 
-   ```bash
-   sha256sum lm-chat-universal.apk lm-chat-setup-2.2.0.exe
-   ```
-
-6. Создать тег `vX.Y.Z` и GitHub Release.
-7. Приложить файлы **с точными именами**:
-   - `lm-chat-universal.apk` — обязателен для автообновления Android;
-   - `lm-chat-setup-<версия>.exe` — обязателен для Windows;
-   - при желании `lm-chat-arm64-v8a.apk`, `lm-chat-armeabi-v7a.apk`,
-     `lm-chat-x86_64.apk`, `lm-chat-windows-x64.zip`.
-8. В описании релиза добавить блок `SHA-256`:
-
-   ```text
-   SHA-256
-   lm-chat-universal.apk  <хеш>
-   lm-chat-setup-2.2.0.exe  <хеш>
-   ```
-
-   Приложение использует `digest` из метаданных GitHub, а если его нет —
-   этот блок.
-
-9. Проверить обновление с предыдущей версии на Android и Windows.
+Если workflow недоступен, сборка вручную описана в разделах выше: APK,
+Windows и версии.
 
 ## CI
 
 | Workflow | Что делает |
 |---|---|
 | `CI` | `dart format`, `flutter analyze`, тесты, сборка debug APK |
+| `Release` | сборка и публикация релиза по тегу |
+| `Relay` | форматирование, vet и тесты relay/agent |
 | `Secret scan` | gitleaks |
 | `CodeQL` | анализ Python (скрипты мостика) |
 | `Security` | OSV-скан зависимостей, dependency review, SBOM |
