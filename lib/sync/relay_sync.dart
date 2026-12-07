@@ -502,28 +502,37 @@ class RelayChatSync extends ChangeNotifier {
 
   Future<Uint8List> _recordKey(
     Uint8List accountKey,
-    String accountId,
+    String scope,
     String chatId,
     String deviceId,
   ) => syncDerive(
     accountKey,
     Uint8List.fromList(
-      crypto.sha256.convert(utf8.encode('chat|$accountId|$chatId')).bytes,
+      crypto.sha256.convert(utf8.encode('chat|$scope|$chatId')).bytes,
     ),
-    syncUtf8('record|$accountId|$deviceId'),
+    syncUtf8('record|$scope|$deviceId'),
     32,
   );
 
   Future<Uint8List> _blobKey(
     Uint8List accountKey,
-    String accountId,
+    String scope,
     String blobId,
   ) => syncDerive(
     accountKey,
     Uint8List.fromList(crypto.sha256.convert(utf8.encode(blobId)).bytes),
-    syncUtf8('blob|$accountId'),
+    syncUtf8('blob|$scope'),
     32,
   );
+
+  /// Stable account identifier shared by all devices of one relay account.
+  ///
+  /// [RelayAccount.id] is generated locally when the account is added, so two
+  /// installations of the same account have different ids. Key derivation must
+  /// use the server's account identity instead: the relay keeps usernames
+  /// unique per origin (case-insensitive).
+  String _accountScope(RelayAccount account) =>
+      '${account.normalizedUrl}|${account.username.trim().toLowerCase()}';
 
   String _blobId(Uint8List accountKey, List<int> bytes) =>
       crypto.Hmac(crypto.sha256, accountKey).convert(bytes).toString();
@@ -558,14 +567,15 @@ class RelayChatSync extends ChangeNotifier {
     RelayAccount account,
   ) async {
     final identity = await _store.ensureIdentity();
+    final scope = _accountScope(account);
     final recordKey = await _recordKey(
       key,
-      account.id,
+      scope,
       record.chatId,
       record.deviceId,
     );
     final aad = syncUtf8(
-      'record|${account.id}|${record.chatId}|${record.deviceId}|${record.revision}',
+      'record|$scope|${record.chatId}|${record.deviceId}|${record.revision}',
     );
     final plain = await SyncCipher.open(recordKey, record.ciphertext, aad);
     final decoded = jsonDecode(utf8.decode(plain));
@@ -635,6 +645,7 @@ class RelayChatSync extends ChangeNotifier {
   ) async {
     final messages = chat['messages'];
     if (messages is! List) return;
+    final scope = _accountScope(account);
     for (final message in messages) {
       if (message is! Map) continue;
       final attachments = message['attachments'];
@@ -657,11 +668,11 @@ class RelayChatSync extends ChangeNotifier {
               '',
               _client,
             ).getBlob(blobId, token: await _token(account));
-            final blobKey = await _blobKey(key, account.id, blobId);
+            final blobKey = await _blobKey(key, scope, blobId);
             final plain = await SyncCipher.open(
               blobKey,
               ciphertext,
-              syncUtf8('blob|${account.id}|$blobId'),
+              syncUtf8('blob|$scope|$blobId'),
             );
             data = base64Encode(plain);
             _blobData[blobId] = data;
@@ -702,6 +713,7 @@ class RelayChatSync extends ChangeNotifier {
     SyncIdentity identity,
   ) async {
     final busy = _busyChatIds();
+    final scope = _accountScope(account);
     final existing = <String>{};
     final records = <Map<String, dynamic>>[];
     final updates = <String, int>{};
@@ -717,12 +729,12 @@ class RelayChatSync extends ChangeNotifier {
       final payload = await _prepareChat(chat, key, account);
       final recordKey = await _recordKey(
         key,
-        account.id,
+        scope,
         chat.id,
         identity.deviceId,
       );
       final aad = syncUtf8(
-        'record|${account.id}|${chat.id}|${identity.deviceId}|$revision',
+        'record|$scope|${chat.id}|${identity.deviceId}|$revision',
       );
       final sealed = await SyncCipher.seal(
         recordKey,
@@ -779,6 +791,7 @@ class RelayChatSync extends ChangeNotifier {
     Uint8List key,
     RelayAccount account,
   ) async {
+    final scope = _accountScope(account);
     final map = SyncBundle.chatToJson(chat);
     map['syncServerKey'] = _serverKeyForChat(chat);
     final messages = map['messages'];
@@ -794,11 +807,11 @@ class RelayChatSync extends ChangeNotifier {
           final bytes = Uint8List.fromList(base64Decode(data));
           final blobId = _blobId(key, bytes);
           if (!_store.relay.uploadedBlobs.contains(blobId)) {
-            final blobKey = await _blobKey(key, account.id, blobId);
+            final blobKey = await _blobKey(key, scope, blobId);
             final sealed = await SyncCipher.seal(
               blobKey,
               bytes,
-              syncUtf8('blob|${account.id}|$blobId'),
+              syncUtf8('blob|$scope|$blobId'),
             );
             await _Api(
               account.normalizedUrl,

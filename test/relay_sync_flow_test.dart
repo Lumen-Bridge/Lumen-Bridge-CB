@@ -159,12 +159,19 @@ Future<RelayChatSync> _newClient(
   SyncStore store,
   AppData data,
   String accountUrl,
-) async {
+  String localAccountId, {
+  String userId = 'u-alice',
+}) async {
   final client = RelayChatSync(
     store: store,
     data: () => data,
     busyChatIds: () => const {},
-    account: () => RelayAccount(id: 'acc', url: accountUrl, username: 'alice'),
+    account: () => RelayAccount(
+      id: localAccountId,
+      url: accountUrl,
+      username: 'alice',
+      userId: userId,
+    ),
     accessToken: (_) async => 'token',
     onMerged: () async {},
     onChatRemoved: (_) {},
@@ -221,8 +228,14 @@ void main() {
     );
     final dataB = AppData();
 
-    final clientA = await _newClient(serverA, dataA, server.url);
-    final clientB = await _newClient(serverB, dataB, server.url);
+    final clientA = await _newClient(serverA, dataA, server.url, 'acc-a');
+    final clientB = await _newClient(
+      serverB,
+      dataB,
+      server.url,
+      'acc-b',
+      userId: '',
+    );
     addTearDown(() {
       clientA.dispose();
       clientB.dispose();
@@ -230,11 +243,11 @@ void main() {
 
     serverA.relay
       ..enabled = true
-      ..accountId = 'acc';
+      ..accountId = 'acc-a';
     await serverA.saveRelay();
     serverB.relay
       ..enabled = true
-      ..accountId = 'acc';
+      ..accountId = 'acc-b';
     await serverB.saveRelay();
 
     await clientA.syncNow();
