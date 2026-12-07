@@ -916,7 +916,13 @@ class _LiveStats extends StatelessWidget {
     final elapsedMs = DateTime.now().difference(started).inMilliseconds;
     final tokens =
         estimateTokens(message.content) + estimateTokens(message.reasoning);
-    final speed = elapsedMs > 0 ? tokens * 1000 / elapsedMs : 0.0;
+    final speed =
+        generationTokensPerSecond(
+          tokens,
+          elapsedMs,
+          firstTokenMs: message.firstTokenMs,
+        ) ??
+        0.0;
     final waiting =
         message.firstTokenMs == null &&
         message.content.isEmpty &&

@@ -63,14 +63,6 @@ String formatGenerationTime(int? millis) {
   return L10n.tf('{minutes} мин {rest} с', {'minutes': minutes, 'rest': rest});
 }
 
-/// `2450` tokens in `8340` ms → `29.4 tok/s`.
-String formatTokensPerSecond(int? tokens, int? millis) {
-  if (tokens == null || tokens <= 0 || millis == null || millis <= 0) {
-    return '';
-  }
-  return '${(tokens * 1000 / millis).toStringAsFixed(1)} tok/s';
-}
-
 String triStateLabel(bool? value) {
   if (value == null) return 'авто';
   return value ? 'включено' : 'выключено';

@@ -40,6 +40,7 @@ void main() {
       content: 'ответ',
       completionTokens: 20,
       generationMs: 2000,
+      firstTokenMs: 400,
     );
     var opened = false;
     await tester.pumpWidget(
@@ -53,8 +54,8 @@ void main() {
       ),
     );
 
-    expect(find.text('10.0 tok/s · 2.0 с'), findsOneWidget);
-    await tester.tap(find.text('10.0 tok/s · 2.0 с'));
+    expect(find.text('12.5 tok/s · 2.0 с'), findsOneWidget);
+    await tester.tap(find.text('12.5 tok/s · 2.0 с'));
     expect(opened, isTrue);
   });
 

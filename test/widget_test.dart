@@ -735,6 +735,45 @@ void main() {
     expect(restored.displayTokensPerSecond, closeTo(10, 0.001));
   });
 
+  test('generation speed excludes the time to the first token', () {
+    final message = ChatMessage(
+      id: 'a1',
+      role: 'assistant',
+      content: 'ответ',
+      completionTokens: 20,
+      generationMs: 2000,
+      firstTokenMs: 400,
+    );
+
+    expect(message.displayTokensPerSecond, closeTo(12.5, 0.001));
+  });
+
+  test('generation speed helper ignores invalid measurements', () {
+    expect(generationTokensPerSecond(null, 1000), isNull);
+    expect(generationTokensPerSecond(0, 1000), isNull);
+    expect(generationTokensPerSecond(5, 0), isNull);
+    expect(
+      generationTokensPerSecond(5, 1000, firstTokenMs: 1000),
+      closeTo(5, 0.001),
+    );
+    expect(
+      generationTokensPerSecond(5, 1000, firstTokenMs: 500),
+      closeTo(10, 0.001),
+    );
+  });
+
+  test('generation speed ignores a first-token time at or past the end', () {
+    final atEnd = ChatMessage(
+      id: 'a1',
+      role: 'assistant',
+      content: 'ответ',
+      completionTokens: 20,
+      generationMs: 2000,
+      firstTokenMs: 2000,
+    );
+    expect(atEnd.displayTokensPerSecond, closeTo(10, 0.001));
+  });
+
   test('context usage uses the loaded window and exact usage', () {
     final state = AppState();
     state.setModelsForTest('server', [

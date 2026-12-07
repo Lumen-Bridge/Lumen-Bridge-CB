@@ -80,6 +80,11 @@ class _StatsSheet extends StatelessWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 6),
+            Text(
+              'Скорость считается по времени после первого токена.',
+              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+            ),
             const SizedBox(height: 16),
             const Divider(height: 1),
             const SizedBox(height: 10),

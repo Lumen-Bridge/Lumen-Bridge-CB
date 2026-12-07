@@ -344,6 +344,27 @@ int estimateTokens(String text) {
   return (length / 3.5).ceil();
 }
 
+/// Tokens per second over the generation interval.
+///
+/// [millis] is the whole request time; [firstTokenMs] covers prompt
+/// processing and model warm-up, so it is subtracted when it is known and
+/// sane. Without it the whole duration is used.
+double? generationTokensPerSecond(
+  int? tokens,
+  int? millis, {
+  int? firstTokenMs,
+}) {
+  if (tokens == null || tokens <= 0 || millis == null || millis <= 0) {
+    return null;
+  }
+  final generationMs =
+      firstTokenMs != null && firstTokenMs > 0 && firstTokenMs < millis
+      ? millis - firstTokenMs
+      : millis;
+  if (generationMs <= 0) return null;
+  return tokens * 1000 / generationMs;
+}
+
 enum ServerConnectionMode { local, relay, mixed }
 
 /// Wire protocol used to talk to a server.
@@ -1660,14 +1681,14 @@ class ChatMessage {
       displayGenerationMs != null || displayCompletionTokens != null;
 
   /// Average generation speed of the displayed answer.
-  double? get displayTokensPerSecond {
-    final tokens = displayCompletionTokens;
-    final millis = displayGenerationMs;
-    if (tokens == null || tokens <= 0 || millis == null || millis <= 0) {
-      return null;
-    }
-    return tokens * 1000 / millis;
-  }
+  ///
+  /// The time to the first token covers prompt processing and model warm-up,
+  /// not generation, so it is excluded from the rate.
+  double? get displayTokensPerSecond => generationTokensPerSecond(
+    displayCompletionTokens,
+    displayGenerationMs,
+    firstTokenMs: displayFirstTokenMs,
+  );
 
   /// Snapshot of any answer by its 1-based number, without changing selection.
   ChatMessageVersion variantAt(int ordinal) {
