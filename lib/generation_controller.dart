@@ -103,6 +103,21 @@ class GenerationController {
     required void Function(String message) onBridgeUnsupported,
     void Function()? onJobChanged,
   }) async* {
+    // External providers have no LM Studio bridge, model loader or MCP
+    // integrations: stream through the protocol-specific adapter directly.
+    if (server.isExternal) {
+      yield* client.streamChat(
+        server: server,
+        model: chat.model,
+        messages: history,
+        temperature: chat.temperature,
+        topP: chat.topP,
+        maxTokens: chat.maxTokens,
+        format: chat.responseFormat,
+      );
+      return;
+    }
+
     // Tools are only executed by the native endpoint; bridge jobs and
     // structured output stay on the OpenAI-compatible one.
     final useMcp = server.hasMcp && !chat.responseFormat.isStructured;

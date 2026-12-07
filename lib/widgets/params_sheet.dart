@@ -78,6 +78,14 @@ class _ParamsSheetState extends State<_ParamsSheet> {
         ? state.data.defaultResponseFormat
         : (chat?.responseFormat ?? state.data.defaultResponseFormat);
     _formatMode = format.mode;
+    final server = widget.defaults
+        ? null
+        : (state.serverById(widget.chat?.serverId) ?? state.activeServer);
+    if (server != null &&
+        (!server.supportsStructuredOutput ||
+            (server.isExternal && _formatMode == ResponseFormatMode.grammar))) {
+      _formatMode = ResponseFormatMode.text;
+    }
     _schema = TextEditingController(text: format.schema);
     _grammar = TextEditingController(text: format.grammar);
   }
@@ -219,6 +227,11 @@ class _ParamsSheetState extends State<_ParamsSheet> {
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final scheme = Theme.of(context).colorScheme;
+    final server = widget.defaults
+        ? null
+        : (state.serverById(widget.chat?.serverId) ?? state.activeServer);
+    final external = server?.isExternal ?? false;
+    final anthropic = server?.protocol == ServerProtocol.anthropic;
     final launch = widget.defaults
         ? state.data.defaultLaunch
         : (widget.chat?.launch ?? state.data.defaultLaunch);
@@ -254,8 +267,8 @@ class _ParamsSheetState extends State<_ParamsSheet> {
               label: 'Temperature',
               value: _temperature,
               min: 0,
-              max: 2,
-              divisions: 40,
+              max: anthropic ? 1 : 2,
+              divisions: anthropic ? 20 : 40,
               onChanged: (v) => setState(() => _temperature = v),
             ),
             _SliderRow(
@@ -266,56 +279,59 @@ class _ParamsSheetState extends State<_ParamsSheet> {
               divisions: 20,
               onChanged: (v) => setState(() => _topP = v),
             ),
-            _SliderRow(
-              label: 'Top K',
-              value: _topK.toDouble(),
-              min: 0,
-              max: 100,
-              divisions: 100,
-              format: (value) =>
-                  value <= 0 ? L10n.t('авто') : value.toStringAsFixed(0),
-              onChanged: (v) => setState(() => _topK = v.round()),
-            ),
-            _SliderRow(
-              label: 'Repeat penalty',
-              value: _repeatPenalty,
-              min: 1,
-              max: 1.3,
-              divisions: 6,
-              format: (value) =>
-                  value <= 1.001 ? L10n.t('выкл') : value.toStringAsFixed(2),
-              onChanged: (v) => setState(() => _repeatPenalty = v),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Gemma: temperature 1.0, top_p 0.95, top_k 64, '
-                      'repeat penalty 1.1',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: scheme.onSurfaceVariant,
+            if (!external || anthropic)
+              _SliderRow(
+                label: 'Top K',
+                value: _topK.toDouble(),
+                min: 0,
+                max: 100,
+                divisions: 100,
+                format: (value) =>
+                    value <= 0 ? L10n.t('авто') : value.toStringAsFixed(0),
+                onChanged: (v) => setState(() => _topK = v.round()),
+              ),
+            if (!external)
+              _SliderRow(
+                label: 'Repeat penalty',
+                value: _repeatPenalty,
+                min: 1,
+                max: 1.3,
+                divisions: 6,
+                format: (value) =>
+                    value <= 1.001 ? L10n.t('выкл') : value.toStringAsFixed(2),
+                onChanged: (v) => setState(() => _repeatPenalty = v),
+              ),
+            if (!external)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Gemma: temperature 1.0, top_p 0.95, top_k 64, '
+                        'repeat penalty 1.1',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
-                  ),
-                  TextButton(
-                    onPressed: () => setState(() {
-                      _temperature = 1;
-                      _topP = 0.95;
-                      _topK = 64;
-                      _repeatPenalty = 1.1;
-                    }),
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    TextButton(
+                      onPressed: () => setState(() {
+                        _temperature = 1;
+                        _topP = 0.95;
+                        _topK = 64;
+                        _repeatPenalty = 1.1;
+                      }),
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      child: const Text('Применить'),
                     ),
-                    child: const Text('Применить'),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
             const SizedBox(height: 8),
             TextField(
               controller: _maxTokens,
@@ -340,23 +356,37 @@ class _ParamsSheetState extends State<_ParamsSheet> {
                   selected: _formatMode == ResponseFormatMode.text,
                   onTap: () => _selectFormat(ResponseFormatMode.text),
                 ),
-                _FormatChip(
-                  label: 'JSON',
-                  selected: _formatMode == ResponseFormatMode.json,
-                  onTap: () => _selectFormat(ResponseFormatMode.json),
-                ),
-                _FormatChip(
-                  label: 'JSON по схеме',
-                  selected: _formatMode == ResponseFormatMode.jsonSchema,
-                  onTap: () => _selectFormat(ResponseFormatMode.jsonSchema),
-                ),
-                _FormatChip(
-                  label: 'GBNF',
-                  selected: _formatMode == ResponseFormatMode.grammar,
-                  onTap: () => _selectFormat(ResponseFormatMode.grammar),
-                ),
+                if (!external || server?.supportsStructuredOutput == true)
+                  _FormatChip(
+                    label: 'JSON',
+                    selected: _formatMode == ResponseFormatMode.json,
+                    onTap: () => _selectFormat(ResponseFormatMode.json),
+                  ),
+                if (!external || server?.supportsStructuredOutput == true)
+                  _FormatChip(
+                    label: 'JSON по схеме',
+                    selected: _formatMode == ResponseFormatMode.jsonSchema,
+                    onTap: () => _selectFormat(ResponseFormatMode.jsonSchema),
+                  ),
+                if (!external)
+                  _FormatChip(
+                    label: 'GBNF',
+                    selected: _formatMode == ResponseFormatMode.grammar,
+                    onTap: () => _selectFormat(ResponseFormatMode.grammar),
+                  ),
               ],
             ),
+            if (external && server?.supportsStructuredOutput == false)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  L10n.t('Anthropic поддерживает только обычный текст.'),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
             if (_formatMode == ResponseFormatMode.json)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -477,18 +507,20 @@ class _ParamsSheetState extends State<_ParamsSheet> {
                 alignLabelWithHint: true,
               ),
             ),
-            const SizedBox(height: 14),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.memory_rounded),
-              title: const Text('Запуск модели'),
-              subtitle: Text(
-                launchSummary,
-                style: const TextStyle(fontSize: 12),
+            if (!external) ...[
+              const SizedBox(height: 14),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.memory_rounded),
+                title: const Text('Запуск модели'),
+                subtitle: Text(
+                  launchSummary,
+                  style: const TextStyle(fontSize: 12),
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: _openLaunch,
               ),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: _openLaunch,
-            ),
+            ],
             if (!widget.defaults && widget.chat != null) ...[
               const Divider(height: 24),
               Text(

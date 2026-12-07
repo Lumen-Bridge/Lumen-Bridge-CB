@@ -2,6 +2,23 @@
 
 Текущая версия: **2.2.2**.
 
+## Внешние API (без релиза)
+
+- [x] `ServerProtocol`: LM Studio, OpenAI Chat Completions, OpenAI Responses,
+      Anthropic Messages.
+- [x] Пресеты OpenAI, Anthropic, OpenRouter, Groq, Ollama и ручной ввод.
+- [x] OpenAI-совместимый чат: стандартные поля, повторы при неподдерживаемых
+      параметрах, `reasoning_content`, usage.
+- [x] OpenAI Responses: `instructions`, `input`, изображения, `store: false`,
+      события `response.*`.
+- [x] Anthropic Messages: system, склейка ролей, base64-изображения,
+      `max_tokens`, streaming-события, usage и ошибки.
+- [x] Ручной ID модели, если провайдер не отдаёт `/v1/models`.
+- [x] Для внешних API скрыты relay, мостик, MCP и настройки запуска модели.
+- [x] Тесты конфигурации, OpenAI/Responses/Anthropic, UI редактора сервера.
+- [x] Тесты прогнаны на Ubuntu (`spe4naz-ultra`): `flutter analyze` без
+      замечаний, 375 тестов проходят.
+
 ## Развёртывание 2.0
 
 - [x] VPS `84.21.173.24`: relay 0.5.0, SQLite, панель на `127.0.0.1:8788`,

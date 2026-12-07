@@ -71,11 +71,57 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
     Navigator.of(context).pop();
   }
 
+  Future<void> _enterModelId() async {
+    final state = context.read<AppState>();
+    final chat = state.activeChat;
+    if (chat == null) return;
+    final server = state.serverById(_serverId) ?? state.activeServer;
+    final controller = TextEditingController(text: chat.model);
+    final id = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(L10n.t('ID модели')),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          autocorrect: false,
+          decoration: InputDecoration(
+            hintText: server?.protocol == ServerProtocol.anthropic
+                ? 'claude-sonnet-4-20250514'
+                : 'gpt-4.1-mini',
+            helperText: L10n.t(
+              'Можно ввести ID вручную, если список моделей недоступен.',
+            ),
+          ),
+          onSubmitted: (value) => Navigator.pop(dialogContext, value),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(L10n.t('Отмена')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text),
+            child: Text(L10n.t('Выбрать')),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    final value = id?.trim() ?? '';
+    if (value.isEmpty || !mounted) return;
+    if (server != null) state.setChatServer(chat, server);
+    state.setChatModel(chat, value);
+    if (mounted) Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final scheme = Theme.of(context).colorScheme;
     final chat = state.activeChat;
+    final server = state.serverById(_serverId) ?? state.activeServer;
+    final external = server?.isExternal ?? false;
     final query = _query.toLowerCase();
     final filtered = _models
         .where((m) => m.isLlm)
@@ -155,11 +201,13 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
               child: Wrap(
                 spacing: 8,
                 children: [
-                  FilterChip(
-                    label: const Text('В памяти'),
-                    selected: _onlyLoaded,
-                    onSelected: (value) => setState(() => _onlyLoaded = value),
-                  ),
+                  if (!external)
+                    FilterChip(
+                      label: const Text('В памяти'),
+                      selected: _onlyLoaded,
+                      onSelected: (value) =>
+                          setState(() => _onlyLoaded = value),
+                    ),
                   FilterChip(
                     label: const Text('Vision'),
                     selected: _onlyVision,
@@ -194,8 +242,11 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                               padding: const EdgeInsets.all(24),
                               child: Text(
                                 _error == null
-                                    ? 'Сервер не вернул ни одной модели.\n'
-                                          'Загрузите модель в LM Studio.'
+                                    ? external
+                                          ? 'Сервер не вернул список моделей.\n'
+                                                'Введите ID модели вручную.'
+                                          : 'Сервер не вернул ни одной модели.\n'
+                                                'Загрузите модель в LM Studio.'
                                     : 'Не удалось получить список моделей.',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
@@ -262,17 +313,27 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                       },
                     ),
             ),
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                'Контекст, TTL и параметры загрузки — в меню «Запуск модели» '
-                'на экране чата.',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  color: scheme.onSurfaceVariant,
+            if (external)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _enterModelId,
+                  icon: const Icon(Icons.keyboard_rounded, size: 18),
+                  label: Text(L10n.t('Ввести ID модели вручную')),
+                ),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  'Контекст, TTL и параметры загрузки — в меню «Запуск модели» '
+                  'на экране чата.',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ),

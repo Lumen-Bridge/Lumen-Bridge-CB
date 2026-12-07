@@ -1002,7 +1002,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 icon: const Icon(Icons.tune_rounded, size: 21),
                 tooltip: L10n.t('Параметры чата'),
               ),
-              if (MediaQuery.sizeOf(context).width >= 520)
+              if (MediaQuery.sizeOf(context).width >= 520 &&
+                  (state.serverById(chat?.serverId)?.supportsModelManagement ??
+                      false))
                 IconButton(
                   onPressed: () => showModelSettings(context),
                   icon: const Icon(Icons.memory_rounded, size: 21),

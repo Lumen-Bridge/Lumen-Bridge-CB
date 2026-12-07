@@ -1214,5 +1214,45 @@ class L10n {
     'Создайте ветку, чтобы изменить старый ответ':
         'Create a branch to change an older answer',
     'Вниз': 'Scroll down',
+    // --------------------------------------------------------- external APIs
+    'Протокол': 'Protocol',
+    'Протокол: {value}': 'Protocol: {value}',
+    'LM Studio (нативный API)': 'LM Studio (native API)',
+    'Адрес API': 'API address',
+    'Без /v1 — приложение добавит путь само.':
+        'Without /v1 — the app adds the path itself.',
+    'API-ключ': 'API key',
+    'Обязателен для Anthropic. Хранится в защищённом хранилище устройства.':
+        'Required for Anthropic. Stored in the device secure storage.',
+    'Хранится в защищённом хранилище устройства. Можно оставить пустым для локального сервера.':
+        'Stored in the device secure storage. Can be empty for a local server.',
+    'Модель по умолчанию (ID)': 'Default model (ID)',
+    'Нужна, если провайдер не отдаёт список моделей.':
+        'Needed when the provider does not expose a model list.',
+    'Укажите API-ключ Anthropic': 'Enter the Anthropic API key',
+    'Список моделей недоступен. Укажите ID модели вручную в выборе модели.': 'The model list is unavailable. Enter the model ID manually in the model picker.',
+    'ID модели': 'Model ID',
+    'Можно ввести ID вручную, если список моделей недоступен.':
+        'You can enter the ID manually when the model list is unavailable.',
+    'Выбрать': 'Select',
+    'Ввести ID модели вручную': 'Enter the model ID manually',
+    'Anthropic поддерживает только обычный текст.':
+        'Anthropic supports plain text only.',
+    'Anthropic не поддерживает структурированный вывод':
+        'Anthropic does not support structured output',
+    'GBNF доступен только для LM Studio':
+        'GBNF is only available for LM Studio',
+    'Провайдер не присылал данных, пока готовил ответ. Проверьте подключение и лимиты аккаунта.': 'The provider sent no data while preparing the answer. Check the connection and account limits.',
+    'Anthropic не присылал данных, пока готовил ответ. Проверьте подключение и лимиты аккаунта.': 'Anthropic sent no data while preparing the answer. Check the connection and account limits.',
+    'Запрос OpenAI не выполнен': 'The OpenAI request failed',
+    'Ошибка OpenAI': 'OpenAI error',
+    'Ошибка Anthropic': 'Anthropic error',
+    'Ошибка API': 'API error',
+    'Неожиданный ответ от сервера моделей':
+        'Unexpected response from the model server',
+    'Сервер вернул некорректный JSON': 'The server returned invalid JSON',
+    'Неверный или отсутствующий API-ключ Anthropic (401). Проверьте ключ в настройках сервера.': 'Invalid or missing Anthropic API key (401). Check the key in the server settings.',
+    'Неверный или отсутствующий API-ключ (401). Проверьте ключ в настройках сервера.': 'Invalid or missing API key (401). Check the key in the server settings.',
+    'Метод не найден (404). Проверьте адрес API и выбранный протокол.': 'Method not found (404). Check the API address and the selected protocol.',
   };
 }

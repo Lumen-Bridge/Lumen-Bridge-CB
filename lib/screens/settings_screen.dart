@@ -1057,10 +1057,12 @@ class _ServerTile extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 12, 6, 12),
         child: Row(
           children: [
-            Icon(
-              Icons.dns_rounded,
-              color: active ? scheme.primary : scheme.onSurfaceVariant,
-            ),
+            Icon(switch (server.protocol) {
+              ServerProtocol.lmStudio => Icons.dns_rounded,
+              ServerProtocol.openAiChat ||
+              ServerProtocol.openAiResponses => Icons.smart_toy_outlined,
+              ServerProtocol.anthropic => Icons.psychology_outlined,
+            }, color: active ? scheme.primary : scheme.onSurfaceVariant),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -1107,6 +1109,27 @@ class _ServerTile extends StatelessWidget {
                           ),
                         ),
                       ],
+                      if (server.isExternal) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: scheme.tertiary.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            _protocolShortLabel(server.protocol),
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: scheme.tertiary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
                       if (server.relayAccountId.isNotEmpty) ...[
                         const SizedBox(width: 6),
                         Container(
@@ -1142,20 +1165,21 @@ class _ServerTile extends StatelessWidget {
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
-                  Text(switch (server.connectionMode) {
-                    ServerConnectionMode.local => L10n.t('Локально'),
-                    ServerConnectionMode.relay => L10n.t('Только relay'),
-                    ServerConnectionMode.mixed => L10n.tf(
-                      'Смешанный · сейчас {value}',
-                      {'value': state.transportName(server)},
-                    ),
-                  }, style: TextStyle(fontSize: 11, color: scheme.secondary)),
+                  if (!server.isExternal)
+                    Text(switch (server.connectionMode) {
+                      ServerConnectionMode.local => L10n.t('Локально'),
+                      ServerConnectionMode.relay => L10n.t('Только relay'),
+                      ServerConnectionMode.mixed => L10n.tf(
+                        'Смешанный · сейчас {value}',
+                        {'value': state.transportName(server)},
+                      ),
+                    }, style: TextStyle(fontSize: 11, color: scheme.secondary)),
                   if (count > 0)
                     Text(
                       L10n.tf('Моделей: {count}', {'count': count}),
                       style: TextStyle(fontSize: 11, color: scheme.primary),
                     ),
-                  if (server.hasBridge)
+                  if (server.supportsModelManagement && server.hasBridge)
                     Text(
                       L10n.tf('Мостик GPU: {host}', {
                         'host': _hostOf(server.normalizedBridge),
@@ -1260,6 +1284,13 @@ class _ServerTile extends StatelessWidget {
     );
   }
 }
+
+String _protocolShortLabel(ServerProtocol protocol) => switch (protocol) {
+  ServerProtocol.lmStudio => 'LM Studio',
+  ServerProtocol.openAiChat => 'OpenAI',
+  ServerProtocol.openAiResponses => 'OpenAI Responses',
+  ServerProtocol.anthropic => 'Anthropic',
+};
 
 class _RelayAccountTile extends StatelessWidget {
   const _RelayAccountTile({required this.account});

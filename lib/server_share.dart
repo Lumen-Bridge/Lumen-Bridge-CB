@@ -306,6 +306,15 @@ ServerShareImportResult mergeSharedServers(
       existing.baseUrl = shared.baseUrl;
       changed = true;
     }
+    if (existing.protocol != shared.protocol) {
+      existing.protocol = shared.protocol;
+      changed = true;
+    }
+    if (existing.defaultModel.trim().isEmpty &&
+        shared.defaultModel.trim().isNotEmpty) {
+      existing.defaultModel = shared.defaultModel;
+      changed = true;
+    }
 
     final sharedRelay = shared.normalizedRelay.toLowerCase();
     final existingRelay = existing.normalizedRelay.toLowerCase();

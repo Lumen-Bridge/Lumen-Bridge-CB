@@ -10,9 +10,13 @@ import 'models.dart';
 import 'stream_probe.dart';
 
 class ApiException implements Exception {
-  ApiException(this.message);
+  ApiException(this.message, {this.statusCode});
 
   final String message;
+
+  /// HTTP status when the error came from a response, so callers can tell a
+  /// missing endpoint from a network failure.
+  final int? statusCode;
 
   @override
   String toString() => message;
@@ -32,8 +36,8 @@ class ChatUsage {
   factory ChatUsage.fromJson(Map<dynamic, dynamic> json) {
     int? read(String key) => (json[key] as num?)?.toInt();
     return ChatUsage(
-      promptTokens: read('prompt_tokens'),
-      completionTokens: read('completion_tokens'),
+      promptTokens: read('prompt_tokens') ?? read('input_tokens'),
+      completionTokens: read('completion_tokens') ?? read('output_tokens'),
       totalTokens: read('total_tokens'),
     );
   }
@@ -148,7 +152,12 @@ class LmClient {
     if (base.isEmpty) return false;
     final headers = <String, String>{};
     final key = server.apiKey.trim();
-    if (key.isNotEmpty) headers['Authorization'] = 'Bearer $key';
+    if (server.protocol == ServerProtocol.anthropic) {
+      headers['anthropic-version'] = _anthropicVersion;
+      if (key.isNotEmpty) headers['x-api-key'] = key;
+    } else if (key.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $key';
+    }
     try {
       final response = await _http
           .get(Uri.parse('$base/v1/models'), headers: headers)
@@ -213,8 +222,12 @@ class LmClient {
   Map<String, String> _headers(ServerConfig server) {
     final headers = <String, String>{'Content-Type': 'application/json'};
     headers.addAll(server.relayHeaders);
-    if (server.apiKey.trim().isNotEmpty) {
-      headers['Authorization'] = 'Bearer ${server.apiKey.trim()}';
+    final key = server.apiKey.trim();
+    if (server.protocol == ServerProtocol.anthropic) {
+      headers['anthropic-version'] = _anthropicVersion;
+      if (key.isNotEmpty) headers['x-api-key'] = key;
+    } else if (key.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $key';
     }
     return headers;
   }
@@ -380,6 +393,12 @@ class LmClient {
   /// on older LM Studio builds.
   Future<List<LmModelInfo>> fetchModelsInfo(ServerConfig server) async {
     _ensureBaseSafe(server);
+    if (server.protocol == ServerProtocol.anthropic) {
+      return _fetchAnthropicModels(server);
+    }
+    if (server.protocol.usesOpenAi) {
+      return _fetchOpenAiModels(server);
+    }
     final response = await _clientFor(server)
         .get(server.apiV1('models'), headers: _headers(server))
         .timeout(const Duration(seconds: 20));
@@ -402,7 +421,7 @@ class LmClient {
     final decoded = jsonDecode(utf8.decode(compat.bodyBytes));
     final list = decoded is Map ? decoded['data'] : decoded;
     if (list is! List) {
-      throw ApiException('Неожиданный ответ от сервера моделей');
+      throw ApiException(L10n.t('Неожиданный ответ от сервера моделей'));
     }
     return _parseModels(list);
   }
@@ -419,6 +438,61 @@ class LmClient {
       return a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase());
     });
     return models;
+  }
+
+  Future<List<LmModelInfo>> _fetchOpenAiModels(ServerConfig server) async {
+    final response = await _clientFor(server)
+        .get(server.modelsUri, headers: _headers(server))
+        .timeout(const Duration(seconds: 20));
+    if (response.statusCode != 200) {
+      throw ApiException(
+        _httpError(
+          response.statusCode,
+          response.body,
+          protocol: server.protocol,
+        ),
+        statusCode: response.statusCode,
+      );
+    }
+    final decoded = _decodeJson(response.bodyBytes);
+    final list = decoded is Map ? decoded['data'] : decoded;
+    if (list is! List) {
+      throw ApiException(L10n.t('Неожиданный ответ от сервера моделей'));
+    }
+    return _parseModels(list);
+  }
+
+  Future<List<LmModelInfo>> _fetchAnthropicModels(ServerConfig server) async {
+    final uri = server.modelsUri.replace(
+      queryParameters: const {'limit': '1000'},
+    );
+    final response = await _clientFor(server)
+        .get(uri, headers: _headers(server))
+        .timeout(const Duration(seconds: 20));
+    if (response.statusCode != 200) {
+      throw ApiException(
+        _httpError(
+          response.statusCode,
+          response.body,
+          protocol: server.protocol,
+        ),
+        statusCode: response.statusCode,
+      );
+    }
+    final decoded = _decodeJson(response.bodyBytes);
+    final list = decoded is Map ? decoded['data'] : decoded;
+    if (list is! List) {
+      throw ApiException(L10n.t('Неожиданный ответ от сервера моделей'));
+    }
+    return _parseModels(list);
+  }
+
+  Object? _decodeJson(List<int> bytes) {
+    try {
+      return jsonDecode(utf8.decode(bytes));
+    } catch (_) {
+      throw ApiException(L10n.t('Сервер вернул некорректный JSON'));
+    }
   }
 
   /// Loads a model with explicit launch configuration.
@@ -785,6 +859,43 @@ class LmClient {
     int? ttlSeconds,
   }) async* {
     _ensureBaseSafe(server);
+    switch (server.protocol) {
+      case ServerProtocol.openAiChat:
+        yield* _streamOpenAiChat(
+          server: server,
+          model: model,
+          messages: messages,
+          temperature: temperature,
+          topP: topP,
+          maxTokens: maxTokens,
+          format: format,
+        );
+        return;
+      case ServerProtocol.openAiResponses:
+        yield* _streamOpenAiResponses(
+          server: server,
+          model: model,
+          messages: messages,
+          temperature: temperature,
+          topP: topP,
+          maxTokens: maxTokens,
+          format: format,
+        );
+        return;
+      case ServerProtocol.anthropic:
+        yield* _streamAnthropic(
+          server: server,
+          model: model,
+          messages: messages,
+          temperature: temperature,
+          topP: topP,
+          topK: topK,
+          maxTokens: maxTokens,
+        );
+        return;
+      case ServerProtocol.lmStudio:
+        break;
+    }
     Future<http.StreamedResponse> send({required bool withUsage}) {
       final request = http.Request('POST', server.chatUri);
       _headers(server).forEach((key, value) => request.headers[key] = value);
@@ -873,6 +984,360 @@ class LmClient {
         yield ChatChunk(content, reasoning);
       }
     }
+  }
+
+  Stream<ChatChunk> _streamOpenAiChat({
+    required ServerConfig server,
+    required String model,
+    required List<Map<String, dynamic>> messages,
+    required double temperature,
+    required double topP,
+    required int maxTokens,
+    ResponseFormat? format,
+  }) async* {
+    final body = buildOpenAiChatBody(
+      model: model,
+      messages: messages,
+      temperature: temperature,
+      topP: topP,
+      maxTokens: maxTokens,
+      format: format,
+    );
+    final response = await _sendOpenAi(server, body, format: format);
+    yield* _parseOpenAiCompletions(response, server);
+  }
+
+  Stream<ChatChunk> _streamOpenAiResponses({
+    required ServerConfig server,
+    required String model,
+    required List<Map<String, dynamic>> messages,
+    required double temperature,
+    required double topP,
+    required int maxTokens,
+    ResponseFormat? format,
+  }) async* {
+    final body = buildOpenAiResponsesBody(
+      model: model,
+      messages: messages,
+      temperature: temperature,
+      topP: topP,
+      maxTokens: maxTokens,
+      format: format,
+    );
+    final response = await _sendOpenAi(server, body);
+    if (response.statusCode != 200) {
+      final error = await response.stream.bytesToString();
+      throw ApiException(
+        _httpError(response.statusCode, error, protocol: server.protocol),
+        statusCode: response.statusCode,
+      );
+    }
+    final lines = _sseLines(
+      response,
+      L10n.t(
+        'Провайдер не присылал данных, пока готовил ответ. '
+        'Проверьте подключение и лимиты аккаунта.',
+      ),
+    );
+    await for (final line in lines) {
+      final trimmed = line.trim();
+      if (!trimmed.startsWith('data:')) continue;
+      final payload = trimmed.substring(5).trim();
+      if (payload.isEmpty || payload == '[DONE]') continue;
+      final json = _decodeEvent(payload);
+      if (json == null) continue;
+
+      final type = json['type']?.toString() ?? '';
+      switch (type) {
+        case 'response.output_text.delta':
+        case 'response.refusal.delta':
+          final delta = json['delta']?.toString() ?? '';
+          if (delta.isNotEmpty) yield ChatChunk(delta, '');
+          break;
+        case 'response.reasoning_summary_text.delta':
+        case 'response.reasoning_text.delta':
+          final delta = json['delta']?.toString() ?? '';
+          if (delta.isNotEmpty) yield ChatChunk('', delta);
+          break;
+        case 'response.completed':
+        case 'response.incomplete':
+          final result = json['response'];
+          final usage = result is Map ? result['usage'] : null;
+          if (usage is Map) {
+            final parsed = ChatUsage.fromJson(usage);
+            if (!parsed.isEmpty) yield ChatChunk('', '', usage: parsed);
+          }
+          break;
+        case 'response.failed':
+          throw ApiException(
+            _providerError(json, L10n.t('Запрос OpenAI не выполнен')),
+          );
+        case 'error':
+          throw ApiException(_providerError(json, L10n.t('Ошибка OpenAI')));
+      }
+    }
+  }
+
+  Stream<ChatChunk> _streamAnthropic({
+    required ServerConfig server,
+    required String model,
+    required List<Map<String, dynamic>> messages,
+    required double temperature,
+    required double topP,
+    required int topK,
+    required int maxTokens,
+  }) async* {
+    final request = http.Request('POST', server.chatUri);
+    _headers(server).forEach((key, value) => request.headers[key] = value);
+    request.headers['Accept'] = 'text/event-stream';
+    request.body = jsonEncode(
+      buildAnthropicBody(
+        model: model,
+        messages: messages,
+        temperature: temperature,
+        topP: topP,
+        topK: topK,
+        maxTokens: maxTokens,
+      ),
+    );
+    final response = await _clientFor(server)
+        .send(request)
+        .timeout(responseTimeout);
+    if (response.statusCode != 200) {
+      final error = await response.stream.bytesToString();
+      throw ApiException(
+        _httpError(response.statusCode, error, protocol: server.protocol),
+        statusCode: response.statusCode,
+      );
+    }
+
+    var promptTokens = 0;
+    final lines = _sseLines(
+      response,
+      L10n.t(
+        'Anthropic не присылал данных, пока готовил ответ. '
+        'Проверьте подключение и лимиты аккаунта.',
+      ),
+    );
+    await for (final line in lines) {
+      final trimmed = line.trim();
+      if (!trimmed.startsWith('data:')) continue;
+      final payload = trimmed.substring(5).trim();
+      if (payload.isEmpty || payload == '[DONE]') continue;
+      final json = _decodeEvent(payload);
+      if (json == null) continue;
+
+      switch (json['type']?.toString() ?? '') {
+        case 'message_start':
+          final message = json['message'];
+          final usage = message is Map ? message['usage'] : null;
+          if (usage is Map) {
+            promptTokens =
+                ((usage['input_tokens'] as num?)?.toInt() ?? 0) +
+                ((usage['cache_read_input_tokens'] as num?)?.toInt() ?? 0) +
+                ((usage['cache_creation_input_tokens'] as num?)?.toInt() ?? 0);
+            final completion = (usage['output_tokens'] as num?)?.toInt() ?? 0;
+            yield ChatChunk(
+              '',
+              '',
+              usage: ChatUsage(
+                promptTokens: promptTokens,
+                completionTokens: completion,
+                totalTokens: promptTokens + completion,
+              ),
+            );
+          }
+          break;
+        case 'content_block_delta':
+          final delta = json['delta'];
+          if (delta is! Map) break;
+          switch (delta['type']?.toString() ?? '') {
+            case 'text_delta':
+              final text = delta['text']?.toString() ?? '';
+              if (text.isNotEmpty) yield ChatChunk(text, '');
+              break;
+            case 'thinking_delta':
+              final text = delta['thinking']?.toString() ?? '';
+              if (text.isNotEmpty) yield ChatChunk('', text);
+              break;
+          }
+          break;
+        case 'message_delta':
+          final usage = json['usage'];
+          if (usage is Map) {
+            final completion = (usage['output_tokens'] as num?)?.toInt();
+            if (completion != null) {
+              yield ChatChunk(
+                '',
+                '',
+                usage: ChatUsage(
+                  promptTokens: promptTokens,
+                  completionTokens: completion,
+                  totalTokens: promptTokens + completion,
+                ),
+              );
+            }
+          }
+          break;
+        case 'message_stop':
+          return;
+        case 'error':
+          throw ApiException(_providerError(json, L10n.t('Ошибка Anthropic')));
+      }
+    }
+  }
+
+  Future<http.StreamedResponse> _sendOpenAi(
+    ServerConfig server,
+    Map<String, dynamic> body, {
+    ResponseFormat? format,
+  }) async {
+    Object? lastBody;
+    for (var attempt = 0; attempt < 7; attempt++) {
+      final request = http.Request('POST', server.chatUri);
+      _headers(server).forEach((key, value) => request.headers[key] = value);
+      request.headers['Accept'] = 'text/event-stream';
+      request.body = jsonEncode(body);
+      final response = await _clientFor(server)
+          .send(request)
+          .timeout(responseTimeout);
+      if (response.statusCode != 400 && response.statusCode != 422) {
+        return response;
+      }
+      final text = await response.stream.bytesToString();
+      lastBody = text;
+      var retried = false;
+      if (body.containsKey('stream_options') &&
+          _mentions(text, 'stream_options')) {
+        body.remove('stream_options');
+        retried = true;
+      } else if (body.containsKey('max_tokens') &&
+          _mentions(text, 'max_completion_tokens')) {
+        body['max_completion_tokens'] = body.remove('max_tokens');
+        retried = true;
+      } else if (body.containsKey('temperature') &&
+          _mentions(text, 'temperature')) {
+        body.remove('temperature');
+        retried = true;
+      } else if (body.containsKey('top_p') && _mentions(text, 'top_p')) {
+        body.remove('top_p');
+        retried = true;
+      } else if (body.containsKey('max_output_tokens') &&
+          _mentions(text, 'max_output_tokens')) {
+        body.remove('max_output_tokens');
+        retried = true;
+      } else if (body.containsKey('response_format') &&
+          _mentions(text, 'response_format')) {
+        final current = body['response_format'];
+        if (format?.mode == ResponseFormatMode.json &&
+            current is Map &&
+            current['type'] == 'json_schema') {
+          body['response_format'] = const {'type': 'json_object'};
+        } else {
+          body.remove('response_format');
+        }
+        retried = true;
+      } else if (body.containsKey('text') &&
+          (_mentions(text, 'text.format') ||
+              _mentions(text, 'response_format'))) {
+        body.remove('text');
+        retried = true;
+      }
+      if (!retried) {
+        throw ApiException(
+          _httpError(response.statusCode, text, protocol: server.protocol),
+          statusCode: response.statusCode,
+        );
+      }
+    }
+    throw ApiException(
+      _httpError(400, lastBody?.toString() ?? '', protocol: server.protocol),
+      statusCode: 400,
+    );
+  }
+
+  Stream<ChatChunk> _parseOpenAiCompletions(
+    http.StreamedResponse response,
+    ServerConfig server,
+  ) async* {
+    if (response.statusCode != 200) {
+      final body = await response.stream.bytesToString();
+      throw ApiException(
+        _httpError(response.statusCode, body, protocol: server.protocol),
+        statusCode: response.statusCode,
+      );
+    }
+    final lines = _sseLines(
+      response,
+      L10n.t(
+        'Провайдер не присылал данных, пока готовил ответ. '
+        'Проверьте подключение и лимиты аккаунта.',
+      ),
+    );
+    await for (final line in lines) {
+      final trimmed = line.trim();
+      if (!trimmed.startsWith('data:')) continue;
+      final payload = trimmed.substring(5).trim();
+      if (payload.isEmpty) continue;
+      if (payload == '[DONE]') break;
+      final json = _decodeEvent(payload);
+      if (json == null) continue;
+
+      final error = json['error'];
+      if (error != null) {
+        throw ApiException(_providerError(json, L10n.t('Ошибка API')));
+      }
+
+      final usage = json['usage'];
+      if (usage is Map) {
+        final parsed = ChatUsage.fromJson(usage);
+        if (!parsed.isEmpty) yield ChatChunk('', '', usage: parsed);
+      }
+
+      final choices = json['choices'];
+      if (choices is! List || choices.isEmpty) continue;
+      final first = choices.first;
+      if (first is! Map) continue;
+      final delta = first['delta'];
+      if (delta is! Map) continue;
+      final content = delta['content'] as String? ?? '';
+      final reasoning =
+          delta['reasoning_content'] as String? ??
+          delta['reasoning'] as String? ??
+          '';
+      if (content.isNotEmpty || reasoning.isNotEmpty) {
+        yield ChatChunk(content, reasoning);
+      }
+    }
+  }
+
+  Map<String, dynamic>? _decodeEvent(String payload) {
+    try {
+      final decoded = jsonDecode(payload);
+      if (decoded is Map<String, dynamic>) return decoded;
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    } catch (_) {
+      // Not JSON: skip the event.
+    }
+    return null;
+  }
+
+  String _providerError(Map<String, dynamic> json, String fallback) {
+    final error = json['error'];
+    if (error is Map) {
+      final message = error['message']?.toString().trim() ?? '';
+      if (message.isNotEmpty) return message;
+    }
+    final result = json['response'];
+    if (result is Map) {
+      final inner = result['error'];
+      if (inner is Map) {
+        final message = inner['message']?.toString().trim() ?? '';
+        if (message.isNotEmpty) return message;
+      }
+    }
+    final message = json['message']?.toString().trim() ?? '';
+    return message.isEmpty ? fallback : message;
   }
 
   /// Streams a chat through LM Studio's native `/api/v1/chat` endpoint, which
@@ -996,6 +1461,249 @@ Map<String, dynamic> _chatRequestBody({
   ...?format?.requestFields(),
   'job': ?job,
 };
+
+/// Body for an OpenAI-compatible `/v1/chat/completions` endpoint.
+Map<String, dynamic> buildOpenAiChatBody({
+  required String model,
+  required List<Map<String, dynamic>> messages,
+  required double temperature,
+  required double topP,
+  required int maxTokens,
+  ResponseFormat? format,
+}) => {
+  'model': model,
+  'messages': messages,
+  'stream': true,
+  'stream_options': const {'include_usage': true},
+  if (temperature >= 0) 'temperature': temperature,
+  if (topP >= 0) 'top_p': topP,
+  if (maxTokens > 0) 'max_tokens': maxTokens,
+  if (format != null && format.mode != ResponseFormatMode.grammar)
+    ...?format.requestFields(),
+};
+
+/// Body for the OpenAI Responses API (`/v1/responses`).
+Map<String, dynamic> buildOpenAiResponsesBody({
+  required String model,
+  required List<Map<String, dynamic>> messages,
+  required double temperature,
+  required double topP,
+  required int maxTokens,
+  ResponseFormat? format,
+}) {
+  final instructions = <String>[];
+  final input = <Map<String, dynamic>>[];
+  for (final message in messages) {
+    final role = message['role']?.toString() ?? 'user';
+    final content = message['content'];
+    if (role == 'system') {
+      final text = _contentText(content);
+      if (text.isNotEmpty) instructions.add(text);
+      continue;
+    }
+    if (role != 'user' && role != 'assistant') continue;
+    final normalized = _responsesContent(content);
+    if (normalized == null) continue;
+    input.add({'role': role, 'content': normalized});
+  }
+  final text = _responsesTextFormat(format);
+  return {
+    'model': model,
+    if (instructions.isNotEmpty) 'instructions': instructions.join('\n\n'),
+    'input': input,
+    'stream': true,
+    // Do not keep server-side copies of the conversation.
+    'store': false,
+    'text': ?text,
+    if (temperature >= 0 && temperature <= 2) 'temperature': temperature,
+    if (topP >= 0 && topP <= 1) 'top_p': topP,
+    if (maxTokens > 0) 'max_output_tokens': maxTokens,
+  };
+}
+
+/// Body for Anthropic's `/v1/messages`.
+///
+/// Anthropic takes `system` separately, requires alternating roles and a
+/// positive `max_tokens`. Images are sent as base64 source blocks rather than
+/// OpenAI's `image_url` parts.
+Map<String, dynamic> buildAnthropicBody({
+  required String model,
+  required List<Map<String, dynamic>> messages,
+  required double temperature,
+  required double topP,
+  int topK = 0,
+  required int maxTokens,
+}) {
+  final systems = <String>[];
+  final turns = <Map<String, dynamic>>[];
+
+  void addTurn(String role, List<Map<String, dynamic>> blocks) {
+    if (blocks.isEmpty) return;
+    if (turns.isNotEmpty && turns.last['role'] == role) {
+      (turns.last['content'] as List).addAll(blocks);
+      return;
+    }
+    turns.add({'role': role, 'content': blocks});
+  }
+
+  for (final message in messages) {
+    final role = message['role']?.toString() ?? 'user';
+    final content = message['content'];
+    if (role == 'system') {
+      final text = _contentText(content);
+      if (text.isNotEmpty) systems.add(text);
+      continue;
+    }
+    if (role != 'user' && role != 'assistant') continue;
+    addTurn(role, _anthropicBlocks(content));
+  }
+
+  // Anthropic requires the conversation to start with a user turn. A trailing
+  // assistant turn is kept: it acts as a prefill for "continue".
+  while (turns.isNotEmpty && turns.first['role'] == 'assistant') {
+    turns.removeAt(0);
+  }
+
+  return {
+    'model': model,
+    'max_tokens': maxTokens > 0 ? maxTokens : 4096,
+    if (systems.isNotEmpty) 'system': systems.join('\n\n'),
+    'messages': turns,
+    'stream': true,
+    'temperature': temperature.clamp(0.0, 1.0).toDouble(),
+    if (topP >= 0 && topP <= 1) 'top_p': topP,
+    if (topK > 0) 'top_k': topK,
+  };
+}
+
+Map<String, dynamic>? _responsesTextFormat(ResponseFormat? format) {
+  if (format == null || format.isText) return null;
+  final fields = format.requestFields();
+  final wrapper = fields?['response_format'];
+  if (wrapper is! Map) return null;
+  final type = wrapper['type']?.toString() ?? '';
+  if (type == 'json_schema') {
+    final schema = wrapper['json_schema'];
+    if (schema is Map) {
+      return {
+        'format': {
+          'type': 'json_schema',
+          'name': schema['name']?.toString() ?? 'response',
+          'schema': schema['schema'] ?? const {'type': 'object'},
+          'strict': schema['strict'] ?? true,
+        },
+      };
+    }
+  }
+  if (type == 'json_object') {
+    return {
+      'format': {'type': 'json_object'},
+    };
+  }
+  return null;
+}
+
+String _contentText(Object? content) {
+  if (content is String) return content.trim();
+  if (content is List) {
+    final parts = <String>[];
+    for (final item in content) {
+      if (item is Map && item['type'] == 'text') {
+        final text = item['text']?.toString().trim() ?? '';
+        if (text.isNotEmpty) parts.add(text);
+      }
+    }
+    return parts.join('\n');
+  }
+  return '';
+}
+
+Object? _responsesContent(Object? content) {
+  if (content is String) {
+    final text = content.trim();
+    return text.isEmpty ? null : content;
+  }
+  if (content is! List) return null;
+  final parts = <Map<String, dynamic>>[];
+  var hasImage = false;
+  for (final item in content) {
+    if (item is! Map) continue;
+    final type = item['type']?.toString() ?? '';
+    if (type == 'text') {
+      final text = item['text']?.toString() ?? '';
+      if (text.trim().isNotEmpty) {
+        parts.add({'type': 'input_text', 'text': text});
+      }
+    } else if (type == 'image_url') {
+      final image = item['image_url'];
+      final url = image is Map ? image['url']?.toString() : image?.toString();
+      if (url != null && url.isNotEmpty) {
+        hasImage = true;
+        parts.add({'type': 'input_image', 'image_url': url});
+      }
+    }
+  }
+  if (parts.isEmpty) return null;
+  if (!hasImage) {
+    return parts
+        .map((part) => part['text']?.toString() ?? '')
+        .where((text) => text.isNotEmpty)
+        .join('\n');
+  }
+  return parts;
+}
+
+List<Map<String, dynamic>> _anthropicBlocks(Object? content) {
+  if (content is String) {
+    final text = content.trim();
+    return text.isEmpty
+        ? const []
+        : [
+            {'type': 'text', 'text': content},
+          ];
+  }
+  if (content is! List) return const [];
+  final blocks = <Map<String, dynamic>>[];
+  for (final item in content) {
+    if (item is! Map) continue;
+    final type = item['type']?.toString() ?? '';
+    if (type == 'text') {
+      final text = item['text']?.toString() ?? '';
+      if (text.trim().isNotEmpty) blocks.add({'type': 'text', 'text': text});
+    } else if (type == 'image_url') {
+      final image = item['image_url'];
+      final url = image is Map ? image['url']?.toString() : image?.toString();
+      final block = _anthropicImage(url);
+      if (block != null) blocks.add(block);
+    }
+  }
+  return blocks;
+}
+
+Map<String, dynamic>? _anthropicImage(String? url) {
+  if (url == null || url.isEmpty) return null;
+  final data = RegExp(
+    r'^data:([^;]+);base64,(.*)$',
+    dotAll: true,
+  ).firstMatch(url);
+  if (data != null) {
+    return {
+      'type': 'image',
+      'source': {
+        'type': 'base64',
+        'media_type': data.group(1),
+        'data': data.group(2),
+      },
+    };
+  }
+  if (url.startsWith('http://') || url.startsWith('https://')) {
+    return {
+      'type': 'image',
+      'source': {'type': 'url', 'url': url},
+    };
+  }
+  return null;
+}
 
 /// Body for LM Studio's native `/api/v1/chat`.
 ///
@@ -1189,7 +1897,10 @@ bool _mentionsStreamOptions(String body) {
   return text.contains('stream_options') || text.contains('stream options');
 }
 
-String _httpError(int code, String body) {
+bool _mentions(String body, String field) =>
+    body.toLowerCase().contains(field.toLowerCase());
+
+String _httpError(int code, String body, {ServerProtocol? protocol}) {
   var detail = body.trim();
   try {
     final json = jsonDecode(body);
@@ -1207,14 +1918,27 @@ String _httpError(int code, String body) {
     // Body is not JSON, keep the raw text.
   }
   if (detail.length > 300) detail = '${detail.substring(0, 300)}…';
+  final external = protocol != null && protocol.isExternal;
   switch (code) {
     case 401:
+      if (protocol == ServerProtocol.anthropic) {
+        return L10n.t(
+          'Неверный или отсутствующий API-ключ Anthropic (401). '
+          'Проверьте ключ в настройках сервера.',
+        );
+      }
+      if (external) {
+        return L10n.t(
+          'Неверный или отсутствующий API-ключ (401). '
+          'Проверьте ключ в настройках сервера.',
+        );
+      }
       return L10n.t(
         'Неверный или отсутствующий API-токен LM Studio (401). '
         'Укажите токен в настройках сервера.',
       );
     case 403:
-      if (detail.toLowerCase().contains('plugin')) {
+      if (!external && detail.toLowerCase().contains('plugin')) {
         return L10n.t(
           'LM Studio запретила плагины (403). Включите в Server Settings '
           '«Allow calling servers from mcp.json», разрешение плагинов у '
@@ -1224,6 +1948,11 @@ String _httpError(int code, String body) {
       }
       return L10n.t('Доступ запрещён (403)');
     case 404:
+      if (external) {
+        return L10n.t(
+          'Метод не найден (404). Проверьте адрес API и выбранный протокол.',
+        );
+      }
       return L10n.t('Метод не найден (404). Возможно, LM Studio старше 0.4.0.');
     default:
       return L10n.tf('Ошибка {code}{detail}', {
@@ -1232,6 +1961,8 @@ String _httpError(int code, String body) {
       });
   }
 }
+
+const String _anthropicVersion = '2023-06-01';
 
 /// Adds an actionable hint when LM Studio rejects a bridge request because the
 /// bridge process runs without the LM Studio API token.

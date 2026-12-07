@@ -372,7 +372,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// Returns null while the context limit is unknown.
   ContextUsage? contextUsage(ChatSession chat) {
     final info = modelInfo(chat.serverId, chat.model);
-    final configured = chat.launch.contextLength;
+    final managesModel =
+        serverById(chat.serverId)?.supportsModelManagement ?? true;
+    final configured = managesModel ? chat.launch.contextLength : null;
     int? limit;
     var source = 'модель';
     if (configured != null && configured > 0) {
@@ -1057,8 +1059,13 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
     final result = await refreshModels(server);
     if (result.error == null && chat != null && chat.model.isEmpty) {
-      final llm = result.models.where((model) => model.isLlm).toList();
-      if (llm.isNotEmpty) setChatModel(chat, llm.first.key);
+      final preferred = server.defaultModel.trim();
+      if (preferred.isNotEmpty) {
+        setChatModel(chat, preferred);
+      } else {
+        final llm = result.models.where((model) => model.isLlm).toList();
+        if (llm.isNotEmpty) setChatModel(chat, llm.first.key);
+      }
     }
     return result;
   }
@@ -1081,6 +1088,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// Chooses LAN or relay for a mixed server. Returns null when the decision is
   /// already known, so a chat can start without yielding to the event loop.
   Future<void>? prepareTransport(ServerConfig server, {bool force = false}) {
+    if (!server.supportsModelManagement) {
+      server.relayActive = false;
+      return null;
+    }
     if (server.connectionMode != ServerConnectionMode.mixed) {
       server.relayActive = false;
       return null;
@@ -1131,21 +1142,47 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       server.usesRelay ? 'relay' : 'LAN';
 
   Future<ModelFetchResult> refreshModels(ServerConfig server) async {
-    if (server.relayAccountId.isNotEmpty) {
+    if (!server.isExternal && server.relayAccountId.isNotEmpty) {
       await ensureRelayToken(server);
     }
-    await resolveTransport(server);
+    if (!server.isExternal) await resolveTransport(server);
     Object? lastError;
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
-        final models = await _client.fetchModelsInfo(server);
+        var models = await _client.fetchModelsInfo(server);
+        if (server.isExternal &&
+            models.isEmpty &&
+            server.defaultModel.trim().isNotEmpty) {
+          models = [
+            LmModelInfo(
+              key: server.defaultModel.trim(),
+              displayName: server.defaultModel.trim(),
+            ),
+          ];
+        }
         _catalog.set(server.id, models);
         _serverOnline[server.id] = true;
         notifyListeners();
         return ModelFetchResult(models: models);
       } catch (error) {
         lastError = error;
+        if (server.isExternal &&
+            server.defaultModel.trim().isNotEmpty &&
+            error is ApiException &&
+            (error.statusCode == 404 || error.statusCode == 405)) {
+          final fallback = [
+            LmModelInfo(
+              key: server.defaultModel.trim(),
+              displayName: server.defaultModel.trim(),
+            ),
+          ];
+          _catalog.set(server.id, fallback);
+          _serverOnline[server.id] = true;
+          notifyListeners();
+          return ModelFetchResult(models: fallback);
+        }
         if (attempt == 0 &&
+            !server.isExternal &&
             error is ApiException &&
             error.message.contains('401') &&
             server.relayAccountId.isNotEmpty) {
@@ -1160,6 +1197,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         // A network failure in mixed mode may simply mean that the phone left
         // the LAN. Flip the transport and try the other route once.
         if (attempt == 0 &&
+            !server.isExternal &&
             error is! ApiException &&
             server.connectionMode == ServerConnectionMode.mixed &&
             server.relayConfigured) {
@@ -1177,9 +1215,17 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         break;
       }
     }
-    final message = lastError is ApiException
+    var message = lastError is ApiException
         ? lastError.message
         : friendlyNetworkError(lastError ?? 'Неизвестная ошибка');
+    if (server.isExternal &&
+        lastError is ApiException &&
+        (lastError.statusCode == 404 || lastError.statusCode == 405)) {
+      message = L10n.t(
+        'Список моделей недоступен. Укажите ID модели вручную '
+        'в выборе модели.',
+      );
+    }
     // A readable HTTP error still means the server is reachable; only network
     // failures should raise the "нет связи" banner.
     _serverOnline[server.id] = lastError is ApiException;
@@ -1215,10 +1261,19 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         ? const <LmModelInfo>[]
         : modelsFor(server.id);
     final firstModel = models.where((m) => m.isLlm).toList();
+    final preferred = server?.defaultModel.trim() ?? '';
+    final initialModel = server?.isExternal == true
+        ? (preferred.isNotEmpty
+              ? preferred
+              : firstModel.isNotEmpty
+              ? firstModel.first.key
+              : '')
+        : (_lastModel ??
+              (firstModel.isNotEmpty ? firstModel.first.key : preferred));
     final chat = ChatSession(
       id: newId(),
       serverId: server?.id ?? '',
-      model: _lastModel ?? (firstModel.isNotEmpty ? firstModel.first.key : ''),
+      model: initialModel,
       temperature: data.defaultTemperature,
       topP: data.defaultTopP,
       topK: data.defaultTopK,
@@ -1267,8 +1322,12 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (chat != null && server != null && !isDisconnected) {
       if (chat.model.isEmpty) {
         final result = await refreshModels(server);
+        final preferred = server.defaultModel.trim();
         final llm = result.models.where((m) => m.isLlm).toList();
-        if (chat.model.isEmpty && llm.isNotEmpty) {
+        if (chat.model.isEmpty && preferred.isNotEmpty) {
+          chat.model = preferred;
+          notifyListeners();
+        } else if (chat.model.isEmpty && llm.isNotEmpty) {
           chat.model = llm.first.key;
           notifyListeners();
         }
@@ -1865,6 +1924,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     ChatSession chat,
     ChatMessage placeholder,
   ) async {
+    if (!server.supportsModelManagement) return;
     if (server.relayAccountId.isNotEmpty) {
       await ensureRelayToken(server);
     }
@@ -2250,7 +2310,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       notifyListeners();
       return;
     }
-    final formatError = chat.responseFormat.validationError;
+    final formatError =
+        chat.responseFormat.validationError ??
+        server.responseFormatError(chat.responseFormat);
     if (formatError != null) {
       statusMessage = L10n.t(formatError);
       notifyListeners();
@@ -2410,7 +2472,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     bool allowTransportRetry = true,
     bool allowAuthRetry = true,
   }) async {
-    final formatError = chat.responseFormat.validationError;
+    final formatError =
+        chat.responseFormat.validationError ??
+        server.responseFormatError(chat.responseFormat);
     if (formatError != null) {
       placeholder.streaming = false;
       placeholder.error = L10n.t(formatError);
@@ -2419,7 +2483,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       notifyListeners();
       return;
     }
-    if (server.relayAccountId.isNotEmpty) {
+    if (!server.isExternal && server.relayAccountId.isNotEmpty) {
       await ensureRelayToken(server);
     }
     final transportProbe = prepareTransport(server);

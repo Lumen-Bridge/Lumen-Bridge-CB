@@ -77,7 +77,9 @@ class DiagnosticsScreen extends StatelessWidget {
                                 ? 'не выбран'
                                 : '${server.name} · ${server.normalizedBase}',
                           ),
-                          if (server != null && server.hasBridge)
+                          if (server != null &&
+                              server.supportsModelManagement &&
+                              server.hasBridge)
                             _InfoRow(
                               label: 'Мостик',
                               value: server.normalizedBridge,
@@ -390,6 +392,7 @@ class _PluginLogCardState extends State<_PluginLogCard> {
 
   bool _configured(ServerConfig? server) =>
       server != null &&
+      server.supportsModelManagement &&
       server.hasPlugin &&
       server.pluginToken.trim().isNotEmpty;
 

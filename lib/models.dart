@@ -346,11 +346,28 @@ int estimateTokens(String text) {
 
 enum ServerConnectionMode { local, relay, mixed }
 
+/// Wire protocol used to talk to a server.
+///
+/// LM Studio has a native API (models, loading, MCP); external providers only
+/// expose an OpenAI- or Anthropic-compatible HTTP API.
+enum ServerProtocol {
+  lmStudio,
+  openAiChat,
+  openAiResponses,
+  anthropic;
+
+  bool get isExternal => this != ServerProtocol.lmStudio;
+
+  bool get usesOpenAi => this == openAiChat || this == openAiResponses;
+}
+
 class ServerConfig {
   ServerConfig({
     required this.id,
     required this.name,
     required this.baseUrl,
+    this.protocol = ServerProtocol.lmStudio,
+    this.defaultModel = '',
     this.apiKey = '',
     this.bridgeUrl = '',
     this.bridgeToken = '',
@@ -374,6 +391,14 @@ class ServerConfig {
   final String id;
   String name;
   String baseUrl;
+
+  /// Protocol of the endpoint. Old profiles without this field are LM Studio.
+  ServerProtocol protocol;
+
+  /// Model used when the provider has no `/v1/models` endpoint or returns an
+  /// empty list. Optional for LM Studio.
+  String defaultModel;
+
   String apiKey;
 
   /// Optional HTTP bridge running `lms load --gpu` on the server machine.
@@ -424,15 +449,46 @@ class ServerConfig {
   /// keeps the historical relay-first behaviour until the first check.
   bool? relayActive;
 
+  bool get isExternal => protocol.isExternal;
+
+  /// LM Studio can load and unload models and expose a GPU bridge. External
+  /// providers do neither, even if old profile fields still carry addresses.
+  bool get supportsModelManagement => protocol == ServerProtocol.lmStudio;
+
+  /// Tools are executed by LM Studio through its native API. External
+  /// protocols currently stream text and images only.
+  bool get supportsMcp => !isExternal;
+
+  /// Anthropic Messages has no response format field; OpenAI supports JSON
+  /// and JSON schema. GBNF is LM Studio/llama.cpp only.
+  bool get supportsStructuredOutput => protocol != ServerProtocol.anthropic;
+
+  bool get supportsGrammar => protocol == ServerProtocol.lmStudio;
+
+  /// A user-facing reason why [format] cannot be sent to this server.
+  String? responseFormatError(ResponseFormat format) {
+    if (!isExternal || format.isText) return null;
+    if (!supportsStructuredOutput) {
+      return 'Anthropic не поддерживает структурированный вывод';
+    }
+    if (format.mode == ResponseFormatMode.grammar) {
+      return 'GBNF доступен только для LM Studio';
+    }
+    return null;
+  }
+
   /// True when the relay is configured well enough to be used.
-  bool get relayConfigured => hasRelay && relayDevice.trim().isNotEmpty;
+  bool get relayConfigured =>
+      supportsModelManagement && hasRelay && relayDevice.trim().isNotEmpty;
 
   /// True when the current request must go through the relay.
-  bool get usesRelay => switch (connectionMode) {
-    ServerConnectionMode.local => false,
-    ServerConnectionMode.relay => relayConfigured,
-    ServerConnectionMode.mixed => relayConfigured && (relayActive ?? true),
-  };
+  bool get usesRelay =>
+      supportsModelManagement &&
+      switch (connectionMode) {
+        ServerConnectionMode.local => false,
+        ServerConnectionMode.relay => relayConfigured,
+        ServerConnectionMode.mixed => relayConfigured && (relayActive ?? true),
+      };
 
   /// Send chat requests through the bridge so the answer is generated on the
   /// server and survives the app being backgrounded or killed.
@@ -455,7 +511,8 @@ class ServerConfig {
   /// over the REST API; the native plugin id is rejected with 403.
   static const String defaultMcpIntegrationId = 'mcp/lm-computer';
 
-  bool get hasMcp => mcpEnabled && mcpIntegrationId.trim().isNotEmpty;
+  bool get hasMcp =>
+      supportsMcp && mcpEnabled && mcpIntegrationId.trim().isNotEmpty;
 
   /// Relay origin without a trailing slash.
   String get normalizedRelay {
@@ -574,6 +631,7 @@ class ServerConfig {
   /// Error for the plugin address only. Diagnostics must not send the plugin
   /// token over cleartext to a public host.
   String? get pluginSecurityError {
+    if (!supportsModelManagement) return null;
     if (usesRelay) return relaySecurityError;
     return _securityErrorFor(effectivePluginUrl);
   }
@@ -680,6 +738,7 @@ class ServerConfig {
 
   /// Error for the bridge address only.
   String? get bridgeSecurityError {
+    if (!supportsModelManagement) return null;
     if (usesRelay) return relaySecurityError;
     return _securityErrorFor(normalizedBridge);
   }
@@ -713,7 +772,11 @@ class ServerConfig {
   }
 
   Uri get modelsUri => Uri.parse('$normalizedBase/v1/models');
-  Uri get chatUri => Uri.parse('$normalizedBase/v1/chat/completions');
+  Uri get chatUri => Uri.parse(switch (protocol) {
+    ServerProtocol.openAiResponses => '$normalizedBase/v1/responses',
+    ServerProtocol.anthropic => '$normalizedBase/v1/messages',
+    _ => '$normalizedBase/v1/chat/completions',
+  });
   Uri apiV1(String path) => Uri.parse('$normalizedBase/api/v1/$path');
   Uri bridgeUri(String path) => Uri.parse('$normalizedBridge/$path');
 
@@ -726,27 +789,39 @@ class ServerConfig {
     'id': id,
     'name': name,
     'baseUrl': baseUrl,
+    if (protocol != ServerProtocol.lmStudio) 'protocol': protocol.name,
+    if (defaultModel.trim().isNotEmpty) 'defaultModel': defaultModel.trim(),
     if (includeSecrets && apiKey.isNotEmpty) 'apiKey': apiKey,
-    if (bridgeUrl.isNotEmpty) 'bridgeUrl': bridgeUrl,
-    if (includeSecrets && bridgeToken.isNotEmpty) 'bridgeToken': bridgeToken,
-    if (!chatViaBridge) 'chatViaBridge': false,
-    if (mcpEnabled) 'mcpEnabled': true,
-    if (mcpEnabled && mcpIntegrationId != defaultMcpIntegrationId)
+    if (!isExternal && bridgeUrl.isNotEmpty) 'bridgeUrl': bridgeUrl,
+    if (!isExternal && includeSecrets && bridgeToken.isNotEmpty)
+      'bridgeToken': bridgeToken,
+    if (!isExternal && !chatViaBridge) 'chatViaBridge': false,
+    if (!isExternal && mcpEnabled) 'mcpEnabled': true,
+    if (!isExternal &&
+        mcpEnabled &&
+        mcpIntegrationId != defaultMcpIntegrationId)
       'mcpIntegrationId': mcpIntegrationId,
-    if (pluginUrl.trim().isNotEmpty) 'pluginUrl': pluginUrl.trim(),
-    if (includeSecrets && pluginToken.isNotEmpty) 'pluginToken': pluginToken,
-    if (relayUrl.trim().isNotEmpty) 'relayUrl': relayUrl.trim(),
-    if (relayDevice.trim().isNotEmpty) 'relayDevice': relayDevice.trim(),
-    if (includeSecrets && relayToken.isNotEmpty) 'relayToken': relayToken,
-    if (relayE2e) 'relayE2e': true,
-    if (relayPublicKey.trim().isNotEmpty)
+    if (!isExternal && pluginUrl.trim().isNotEmpty)
+      'pluginUrl': pluginUrl.trim(),
+    if (!isExternal && includeSecrets && pluginToken.isNotEmpty)
+      'pluginToken': pluginToken,
+    if (!isExternal && relayUrl.trim().isNotEmpty) 'relayUrl': relayUrl.trim(),
+    if (!isExternal && relayDevice.trim().isNotEmpty)
+      'relayDevice': relayDevice.trim(),
+    if (!isExternal && includeSecrets && relayToken.isNotEmpty)
+      'relayToken': relayToken,
+    if (!isExternal && relayE2e) 'relayE2e': true,
+    if (!isExternal && relayPublicKey.trim().isNotEmpty)
       'relayPublicKey': relayPublicKey.trim(),
-    if (relayAccountId.trim().isNotEmpty)
+    if (!isExternal && relayAccountId.trim().isNotEmpty)
       'relayAccountId': relayAccountId.trim(),
-    if (relayAccess != 'owner') 'relayAccess': relayAccess,
-    if (relayOwner.trim().isNotEmpty) 'relayOwner': relayOwner.trim(),
-    if (relayAccessLost) 'relayAccessLost': true,
-    'connectionMode': connectionMode.name,
+    if (!isExternal && relayAccess != 'owner') 'relayAccess': relayAccess,
+    if (!isExternal && relayOwner.trim().isNotEmpty)
+      'relayOwner': relayOwner.trim(),
+    if (!isExternal && relayAccessLost) 'relayAccessLost': true,
+    'connectionMode': isExternal
+        ? ServerConnectionMode.local.name
+        : connectionMode.name,
   };
 
   factory ServerConfig.fromJson(Map<String, dynamic> json) {
@@ -759,10 +834,17 @@ class ServerConfig {
           ? ServerConnectionMode.mixed
           : ServerConnectionMode.local,
     );
+    final protocolName = json['protocol'] as String?;
+    final protocol = ServerProtocol.values.firstWhere(
+      (value) => value.name == protocolName,
+      orElse: () => ServerProtocol.lmStudio,
+    );
     return ServerConfig(
       id: json['id'] as String? ?? newId(),
       name: json['name'] as String? ?? 'LM Studio',
       baseUrl: json['baseUrl'] as String? ?? '',
+      protocol: protocol,
+      defaultModel: json['defaultModel'] as String? ?? '',
       apiKey: json['apiKey'] as String? ?? '',
       bridgeUrl: json['bridgeUrl'] as String? ?? '',
       bridgeToken: json['bridgeToken'] as String? ?? '',
@@ -789,6 +871,8 @@ class ServerConfig {
     id: id,
     name: name,
     baseUrl: baseUrl,
+    protocol: protocol,
+    defaultModel: defaultModel,
     apiKey: apiKey,
     bridgeUrl: bridgeUrl,
     bridgeToken: bridgeToken,
@@ -926,7 +1010,8 @@ class LmModelInfo {
   final bool vision;
   final List<LoadedInstance> loadedInstances;
 
-  bool get isLlm => type == 'llm' || type.isEmpty;
+  // OpenAI-compatible endpoints omit `type`; Anthropic returns "model".
+  bool get isLlm => type == 'llm' || type.isEmpty || type == 'model';
   bool get isLoaded => loadedInstances.isNotEmpty;
   LoadedInstance? get instance =>
       loadedInstances.isEmpty ? null : loadedInstances.first;
