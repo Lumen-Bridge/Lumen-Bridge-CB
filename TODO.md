@@ -36,17 +36,15 @@ GitHub Release и артефакты загружены.
 - [ ] **Убрать override `android_file_picker` 2.1.5**, когда `file_picker`
       выпустит совместимую версию.
 
-## P2 — перенять из Colib-LMChat
+## P2 — релизы и Linux
 
-Форк <https://github.com/ShorkAlartim/Colib-LMChat> основан на 2.1.2, но из
-его наработок имеет смысл взять:
+Из наработок форка <https://github.com/ShorkAlartim/Colib-LMChat>:
 
-- [ ] **Возобновляемые задания мостика LM Studio.** `POST /chat`,
-      `GET /chat/<id>?since=n`, `POST /chat/<id>/cancel` и `jobId`/`jobSeq`,
-      как в colibri-прокси форка: ответ доживает до перезапуска приложения и
-      потери сети, повторы 502/503/504.
-- [ ] **Релизный конвейер форка:** `update.json`, `SHA256SUMS`, Linux
-      `tar.gz` и автообновление Linux. Сейчас Linux-сборок в релизах нет.
+- [ ] **Linux-сборки и релизная автоматизация.** `tar.gz` из CI и
+      `SHA256SUMS` дёшевы; `update.json` не нужен — апдейтер берёт digest
+      из GitHub API. Автообновления Linux в форке нет (`canInstallHere`
+      только Android/Windows); для Linux нужен AppImage/Flatpak, а не
+      `tar.gz`.
 
 ## P3 — позже
 

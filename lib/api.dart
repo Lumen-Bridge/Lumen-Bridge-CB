@@ -86,6 +86,9 @@ class LmClient {
   LmClient({
     this.idleTimeout = const Duration(minutes: 10),
     this.responseTimeout = const Duration(minutes: 10),
+    this.bridgeRetryWindow = const Duration(minutes: 10),
+    this.bridgeRetryMinDelay = const Duration(seconds: 1),
+    this.bridgeRetryMaxDelay = const Duration(seconds: 15),
   });
 
   /// How long to wait for the next byte of a streamed answer before giving up.
@@ -99,6 +102,19 @@ class LmClient {
   /// How long to wait for the response headers. Loading a model and processing
   /// a long prompt can take minutes before the stream starts.
   final Duration responseTimeout;
+
+  /// How long a bridge job may stay unreachable before the app gives up.
+  ///
+  /// The generation keeps running on the server, so a short dropout (Wi-Fi
+  /// roaming, a `502/503/504` from a proxy in front of the bridge) does not
+  /// lose the answer: polling resumes from the last received `jobSeq`.
+  final Duration bridgeRetryWindow;
+
+  /// Pause before the first retry. It doubles up to [bridgeRetryMaxDelay].
+  final Duration bridgeRetryMinDelay;
+
+  /// Upper bound for the pause between bridge retries.
+  final Duration bridgeRetryMaxDelay;
 
   http.Client? _client;
 
@@ -631,26 +647,58 @@ class LmClient {
     _ensureBridgeSafe(server);
     _cancelled = false;
     final job = jobId ?? newId();
-    final response = await _clientFor(server)
-        .post(
-          server.bridgeUri('chat'),
-          headers: _bridgeHeaders(server),
-          body: jsonEncode(
-            _chatRequestBody(
-              model: model,
-              messages: messages,
-              temperature: temperature,
-              topP: topP,
-              topK: topK,
-              repeatPenalty: repeatPenalty,
-              maxTokens: maxTokens,
-              format: format,
-              ttlSeconds: ttlSeconds,
-              job: job,
-            ),
-          ),
-        )
-        .timeout(const Duration(seconds: 60));
+    final body = jsonEncode(
+      _chatRequestBody(
+        model: model,
+        messages: messages,
+        temperature: temperature,
+        topP: topP,
+        topK: topK,
+        repeatPenalty: repeatPenalty,
+        maxTokens: maxTokens,
+        format: format,
+        ttlSeconds: ttlSeconds,
+        job: job,
+      ),
+    );
+
+    // The bridge dedupes by job id, so a retried start cannot generate the
+    // same answer twice if the first response was lost.
+    DateTime? retryingSince;
+    var delay = bridgeRetryMinDelay;
+    late http.Response response;
+    while (true) {
+      try {
+        response = await _clientFor(server)
+            .post(
+              server.bridgeUri('chat'),
+              headers: _bridgeHeaders(server),
+              body: body,
+            )
+            .timeout(const Duration(seconds: 60));
+      } catch (_) {
+        if (_cancelled) return;
+        final since = retryingSince ??= DateTime.now();
+        if (!_bridgeRetryAllowed(since)) rethrow;
+        if (!await _bridgePause(delay)) return;
+        delay = _nextBridgeDelay(delay);
+        continue;
+      }
+      if (_isTransientBridgeStatus(response.statusCode)) {
+        final since = retryingSince ??= DateTime.now();
+        if (!_bridgeRetryAllowed(since)) {
+          throw ApiException(
+            _bridgeError(response, _decodeBridge(response.body)),
+          );
+        }
+        if (!await _bridgePause(delay)) return;
+        delay = _nextBridgeDelay(delay);
+        continue;
+      }
+      retryingSince = null;
+      delay = bridgeRetryMinDelay;
+      break;
+    }
 
     if (response.statusCode == 404 || response.statusCode == 405) {
       throw const BridgeChatUnsupported();
@@ -688,7 +736,8 @@ class LmClient {
     void Function(int next)? onSeq,
   }) async* {
     var next = since;
-    var failures = 0;
+    DateTime? retryingSince;
+    var delay = bridgeRetryMinDelay;
     try {
       while (!_cancelled) {
         http.Response response;
@@ -699,15 +748,31 @@ class LmClient {
                 headers: _bridgeHeaders(server),
               )
               .timeout(const Duration(seconds: 40));
-          failures = 0;
         } catch (_) {
           if (_cancelled) return;
-          failures++;
-          if (failures >= 4) rethrow;
-          await Future<void>.delayed(const Duration(seconds: 1));
+          final started = retryingSince ??= DateTime.now();
+          if (!_bridgeRetryAllowed(started)) rethrow;
+          if (!await _bridgePause(delay)) return;
+          delay = _nextBridgeDelay(delay);
           continue;
         }
 
+        if (_isTransientBridgeStatus(response.statusCode)) {
+          final started = retryingSince ??= DateTime.now();
+          if (!_bridgeRetryAllowed(started)) {
+            throw ApiException(
+              _bridgeError(response, _decodeBridge(response.body)),
+            );
+          }
+          // Keep `next` unchanged: after the outage the job continues from
+          // the last event the app has actually shown.
+          if (!await _bridgePause(delay)) return;
+          delay = _nextBridgeDelay(delay);
+          continue;
+        }
+
+        retryingSince = null;
+        delay = bridgeRetryMinDelay;
         final decoded = _decodeBridge(response.body);
         if (response.statusCode == 404) {
           throw ApiException('Задание на сервере не найдено или истекло');
@@ -759,6 +824,34 @@ class LmClient {
       _activeJob = null;
       _activeJobServer = null;
     }
+  }
+
+  /// A proxy in front of the bridge reports a temporary outage this way.
+  static bool _isTransientBridgeStatus(int status) =>
+      status == 502 || status == 503 || status == 504;
+
+  bool _bridgeRetryAllowed(DateTime since) =>
+      DateTime.now().difference(since) < bridgeRetryWindow;
+
+  Duration _nextBridgeDelay(Duration current) {
+    final next = current * 2;
+    return next > bridgeRetryMaxDelay ? bridgeRetryMaxDelay : next;
+  }
+
+  /// Sleeps in small steps so Stop closes the stream without waiting for the
+  /// whole backoff delay.
+  Future<bool> _bridgePause(Duration delay) async {
+    final end = DateTime.now().add(delay);
+    while (!_cancelled) {
+      final left = end.difference(DateTime.now());
+      if (left <= Duration.zero) return true;
+      await Future<void>.delayed(
+        left < const Duration(milliseconds: 200)
+            ? left
+            : const Duration(milliseconds: 200),
+      );
+    }
+    return false;
   }
 
   Future<void> _cancelBridgeJob(ServerConfig server, String job) async {

@@ -29,6 +29,9 @@ void main() {
   bool trickleMcpEvent = false;
   String? receivedMcpBody;
   int chatRequestCount = 0;
+  int bridgeStartFailures = 0;
+  int bridgePollFailures = 0;
+  int bridgeFailAtSeq = -1;
 
   setUp(() async {
     receivedChatBody = null;
@@ -50,6 +53,9 @@ void main() {
     trickleMcpEvent = false;
     receivedMcpBody = null;
     chatRequestCount = 0;
+    bridgeStartFailures = 0;
+    bridgePollFailures = 0;
+    bridgeFailAtSeq = -1;
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     config = ServerConfig(
       id: 'test',
@@ -200,6 +206,17 @@ void main() {
           return;
         }
         if (path == '/bridge/chat' && request.method == 'POST') {
+          if (bridgeStartFailures > 0) {
+            bridgeStartFailures--;
+            await utf8.decodeStream(request);
+            request.response.statusCode = 503;
+            request.response.headers.contentType = ContentType.json;
+            request.response.write(
+              '{"ok":false,"error":"upstream unavailable"}',
+            );
+            await request.response.close();
+            return;
+          }
           receivedBridgeAuth = request.headers.value('Authorization');
           receivedBridgeChatBody = await utf8.decodeStream(request);
           final decoded =
@@ -220,6 +237,17 @@ void main() {
         if (path == '/bridge/chat/$chatJobId' && request.method == 'GET') {
           final since =
               int.tryParse(request.uri.queryParameters['since'] ?? '') ?? 0;
+          if (bridgePollFailures > 0 || bridgeFailAtSeq == since) {
+            if (bridgePollFailures > 0) bridgePollFailures--;
+            if (bridgeFailAtSeq == since) bridgeFailAtSeq = -1;
+            request.response.statusCode = 503;
+            request.response.headers.contentType = ContentType.json;
+            request.response.write(
+              '{"ok":false,"error":"upstream unavailable"}',
+            );
+            await request.response.close();
+            return;
+          }
           final events = switch (since) {
             <= 0 => [
               {'seq': 1, 'content': 'При', 'reasoning': ''},
@@ -1161,6 +1189,73 @@ void main() {
     final usage = chunks.singleWhere((c) => c.usage != null);
     expect(usage.usage!.totalTokens, 12);
     expect(usage.elapsedMs, 1500);
+  });
+
+  test('bridge polling retries transient 503 answers', () async {
+    bridgePollFailures = 2;
+    final client = LmClient(
+      bridgeRetryMinDelay: const Duration(milliseconds: 10),
+      bridgeRetryMaxDelay: const Duration(milliseconds: 20),
+    );
+    addTearDown(client.close);
+
+    final chunks = await client.streamBridgeJob(config, 'job-test').toList();
+
+    expect(bridgePollFailures, 0);
+    expect(chunks.map((c) => c.content).join(), 'Привет');
+    expect(chunks.map((c) => c.reasoning).join(), 'думаю');
+  });
+
+  test('bridge polling resumes from the last seq after a 503', () async {
+    bridgeFailAtSeq = 1;
+    final client = LmClient(
+      bridgeRetryMinDelay: const Duration(milliseconds: 10),
+      bridgeRetryMaxDelay: const Duration(milliseconds: 20),
+    );
+    addTearDown(client.close);
+
+    final chunks = await client.streamBridgeJob(config, 'job-test').toList();
+
+    expect(bridgeFailAtSeq, -1);
+    expect(chunks.map((c) => c.content).join(), 'Привет');
+    expect(chunks.where((c) => c.content == 'При').length, 1);
+  });
+
+  test('bridge polling gives up after the retry window', () async {
+    bridgePollFailures = 5;
+    final client = LmClient(bridgeRetryWindow: Duration.zero);
+    addTearDown(client.close);
+
+    await expectLater(
+      client.streamBridgeJob(config, 'job-test').toList(),
+      throwsA(isA<ApiException>()),
+    );
+    expect(bridgePollFailures, 4);
+  });
+
+  test('bridge start retries a transient 503', () async {
+    bridgeStartFailures = 1;
+    final client = LmClient(
+      bridgeRetryMinDelay: const Duration(milliseconds: 10),
+      bridgeRetryMaxDelay: const Duration(milliseconds: 20),
+    );
+    addTearDown(client.close);
+
+    final chunks = await client
+        .streamChatViaBridge(
+          server: config,
+          model: 'qwen3-8b',
+          messages: [
+            {'role': 'user', 'content': 'привет'},
+          ],
+          temperature: 0.7,
+          topP: 0.9,
+          maxTokens: -1,
+        )
+        .toList();
+
+    expect(bridgeStartFailures, 0);
+    expect(chunks.map((c) => c.content).join(), 'Привет');
   });
 
   test('missing /chat endpoint is reported as unsupported', () async {
