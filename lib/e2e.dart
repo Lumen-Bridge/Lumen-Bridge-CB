@@ -320,12 +320,16 @@ class RelayE2eClient extends http.BaseClient {
       final rawHeaders = decoded['headers'];
       if (rawHeaders is Map) {
         rawHeaders.forEach((key, value) {
+          // package:http looks headers up by their lowercase name when it
+          // picks the body charset, so a canonical "Content-Type" key would
+          // fall back to Latin-1 and turn Cyrillic into mojibake.
+          final name = key.toString().toLowerCase();
           if (value is List) {
-            responseHeaders[key.toString()] = value
+            responseHeaders[name] = value
                 .map((item) => item.toString())
                 .join(', ');
           } else if (value != null) {
-            responseHeaders[key.toString()] = value.toString();
+            responseHeaders[name] = value.toString();
           }
         });
       }

@@ -25,6 +25,7 @@ class FakeRelay {
 Future<FakeRelay> startFakeRelay({
   bool sse = false,
   String? forcedPublicKey,
+  String? message,
 }) async {
   final algorithm = X25519();
   final keyPair = await algorithm.newKeyPair();
@@ -85,7 +86,7 @@ Future<FakeRelay> startFakeRelay({
               'Content-Type': <String>['text/event-stream'],
             }
           : <String, List<String>>{
-              'Content-Type': <String>['application/json'],
+              'Content-Type': <String>['application/json; charset=utf-8'],
             };
       await _writeFrame(
         request.response,
@@ -107,7 +108,9 @@ Future<FakeRelay> startFakeRelay({
         await _writeFrame(
           request.response,
           session,
-          utf8.encode(jsonEncode({'ok': true, 'path': header['path']})),
+          utf8.encode(
+            jsonEncode({'ok': true, 'path': header['path'], 'text': ?message}),
+          ),
         );
       }
       await request.response.close();
@@ -181,6 +184,20 @@ void main() {
     expect(relay.paths, ['/api/status']);
     expect(relay.auth, 'Bearer plugin-token-0123456789');
     expect(relay.relayToken, 'relay-token-0123456789');
+  });
+
+  test('response headers are lowercased so UTF-8 bodies decode', () async {
+    final relay = await startFakeRelay(message: 'Привет, relay');
+    addTearDown(relay.close);
+
+    final client = RelayE2eClient(relay.config);
+    final response = await client.get(
+      Uri.parse('${relay.config.relayBase}/api/status'),
+    );
+
+    expect(response.headers['content-type'], contains('charset=utf-8'));
+    expect(response.headers.containsKey('Content-Type'), isFalse);
+    expect(response.body, contains('Привет, relay'));
   });
 
   test('SSE frames are decrypted as they arrive', () async {
