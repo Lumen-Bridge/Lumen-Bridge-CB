@@ -47,6 +47,26 @@ class ModelFetchResult {
   bool get ok => error == null;
 }
 
+/// Visible servers that belong to one relay account. A group without an
+/// account holds manual relay profiles and external API providers.
+class ServerListGroup {
+  const ServerListGroup({this.account, required this.servers});
+
+  final RelayAccount? account;
+  final List<ServerConfig> servers;
+
+  String get title {
+    final source = account;
+    if (source == null) return L10n.t('Без аккаунта relay');
+    final display = source.displayName.trim();
+    if (display.isNotEmpty) return display;
+    if (source.username.trim().isNotEmpty) return source.username;
+    return source.normalizedUrl;
+  }
+
+  String get subtitle => account?.normalizedUrl ?? '';
+}
+
 class ImportPreview {
   const ImportPreview({
     this.servers = const [],
@@ -246,6 +266,30 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   List<ServerConfig> get servers => data.servers
       .where((server) => !server.relayAccessLost)
       .toList(growable: false);
+
+  /// Servers grouped by the relay account that created them. Accounts keep the
+  /// order from settings; manual and external profiles go into the last group.
+  List<ServerListGroup> get serverGroups {
+    final visible = servers;
+    final groups = <ServerListGroup>[];
+    final known = <String>{};
+    for (final account in data.relayAccounts) {
+      known.add(account.id);
+      final linked = visible
+          .where((server) => server.relayAccountId == account.id)
+          .toList(growable: false);
+      if (linked.isNotEmpty) {
+        groups.add(ServerListGroup(account: account, servers: linked));
+      }
+    }
+    final rest = visible
+        .where((server) => !known.contains(server.relayAccountId))
+        .toList(growable: false);
+    if (rest.isNotEmpty) {
+      groups.add(ServerListGroup(servers: rest));
+    }
+    return List.unmodifiable(groups);
+  }
 
   List<ChatSession> get chats {
     final list = [...data.chats];

@@ -35,6 +35,7 @@ Android и Windows. Модель LM Studio работает на вашем ко
 | [Updating](https://github.com/creator-mine/lm-chat/wiki/Updating) | Как обновить приложение и почему обновление иногда не ставится |
 | [LM-Studio](https://github.com/creator-mine/lm-chat/wiki/LM-Studio) | Настройка сервера LM Studio, контекст, GPU, headless |
 | [Bridge](https://github.com/creator-mine/lm-chat/wiki/Bridge) | Мостик к `lms`: принудительный оффлоад, генерация в фоне |
+| [Аккаунты relay](https://github.com/creator-mine/lm-chat/wiki/Accounts) | Вход, привязка сервера, автозапуск агента, группы серверов |
 | [FAQ](https://github.com/creator-mine/lm-chat/wiki/FAQ) | Короткие ответы: «как обновить плагин», «почему не на 100% GPU» и т. п. |
 | [Troubleshooting](https://github.com/creator-mine/lm-chat/wiki/Troubleshooting) | Что проверить, если нет связи, обрывается ответ, не ставится обновление |
 | [Security](https://github.com/creator-mine/lm-chat/wiki/Security) | Модель безопасности, токены, cleartext HTTP, проверка обновлений |

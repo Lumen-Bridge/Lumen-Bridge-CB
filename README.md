@@ -18,6 +18,7 @@ API**. Локальный режим работает по сети без об�
 - [Обновление приложения](https://github.com/creator-mine/lm-chat/wiki/Updating)
 - [Настройка LM Studio](https://github.com/creator-mine/lm-chat/wiki/LM-Studio)
 - [Мостик к `lms`](https://github.com/creator-mine/lm-chat/wiki/Bridge)
+- [Аккаунты relay](https://github.com/creator-mine/lm-chat/wiki/Accounts)
 - [MCP-инструменты](https://github.com/creator-mine/lm-chat/wiki/MCP)
 - [Частые вопросы](https://github.com/creator-mine/lm-chat/wiki/FAQ)
 - [Устранение неполадок](https://github.com/creator-mine/lm-chat/wiki/Troubleshooting)
@@ -813,14 +814,21 @@ LM Studio, токен моста и токен плагина не переда�
 
 1. Разверните relay и агент по
    [инструкции](tools/lm-relay/README.md).
-2. В приложении откройте **Аккаунт relay → Подключить сервер**, скопируйте
-   одноразовый код и выполните на сервере:
+2. В приложении войдите в аккаунт relay, созданный администратором:
+   **Настройки → Аккаунт relay**.
+3. Откройте **Аккаунт relay → Подключить сервер**, скопируйте одноразовый код и
+   выполните на компьютере с LM Studio:
    `lm-relay-agent enroll --relay https://… --code K7M4-P9QX`.
+   На Windows привязку и автозапуск ставит
+   `deploy\windows\install-agent.ps1 -AgentPath .\agent.exe -Relay https://… -Code …`.
    Агент сам создаст устройство и передаст локальные адреса.
-3. В приложении войдите в аккаунт relay, созданный администратором. Серверы
-   появятся автоматически в смешанном режиме. Доступ другим клиентам владелец
-   настраивает через `relaySharing` в LM Computer-плагине.
-4. Для проверки: `RELAY=... TOKEN=... bash tools/lm-relay/smoke.sh`.
+4. Серверы появятся автоматически в смешанном режиме и будут сгруппированы по
+   аккаунту relay. Доступ другим клиентам владелец настраивает через
+   `relaySharing` в LM Computer-плагине.
+5. Для проверки: `RELAY=... TOKEN=... bash tools/lm-relay/smoke.sh`.
+
+Подробнее: [wiki/Accounts.md](wiki/Accounts.md) и
+[wiki/Remote.md](wiki/Remote.md).
 
 Ручной режим с токеном relay и ID устройства остаётся для старых профилей.
 Relay-токен не берётся из токена плагина; HTTP разрешён только для loopback.

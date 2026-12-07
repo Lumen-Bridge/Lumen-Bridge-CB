@@ -6,6 +6,7 @@
 - [LM-Studio](https://github.com/creator-mine/lm-chat/wiki/LM-Studio)
 - [Bridge](https://github.com/creator-mine/lm-chat/wiki/Bridge)
 - [Синхронизация](https://github.com/creator-mine/lm-chat/wiki/Sync)
+- [Аккаунты relay](https://github.com/creator-mine/lm-chat/wiki/Accounts)
 - [Ветки диалога](https://github.com/creator-mine/lm-chat/wiki/Branches)
 - [Поделиться сервером](https://github.com/creator-mine/lm-chat/wiki/Share)
 - [Удалённый доступ](https://github.com/creator-mine/lm-chat/wiki/Remote)

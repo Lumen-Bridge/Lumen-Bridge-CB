@@ -275,6 +275,7 @@ class L10n {
     'Адрес, ID устройства, токен и E2E-ключ обновляются автоматически из аккаунта. Ручные поля нужны только для подключения без аккаунта.': 'The address, device ID, token and E2E key are updated automatically from the account. Manual fields are only needed without an account.',
     'Добавить аккаунт relay': 'Add relay account',
     'Аккаунты не добавлены': 'No accounts yet',
+    'Без аккаунта relay': 'No relay account',
     'Войдите в аккаунт relay, и устройства появятся автоматически.':
         'Sign in to a relay account and its devices appear automatically.',
     'устройств: {count}': 'devices: {count}',

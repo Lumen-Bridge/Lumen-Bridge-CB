@@ -73,6 +73,40 @@ HTTP разрешён только для локальных адресов: `19
 `172.16/12`, `100.64/10` (Tailscale), `localhost`, `.local`. Публичный
 адрес по HTTP отклоняется — нужен HTTPS.
 
+## Relay-аккаунт
+
+Relay нужен, если LM Studio должна быть доступна вне домашней сети.
+
+1. Администратор relay создаёт пользователя в панели.
+2. В приложении: **Настройки → Аккаунт relay → добавить**, введите адрес relay,
+   логин и пароль.
+3. В том же разделе нажмите **«Подключить сервер»** и скопируйте одноразовый
+   код.
+4. На компьютере с LM Studio выполните привязку:
+
+   ```bash
+   lm-relay-agent enroll \
+     --relay https://lm.example.com \
+     --code K7M4-P9QX \
+     --config ~/.config/lm-computer/relay-agent.json
+   ```
+
+   На Windows привязка и автозапуск ставятся одной командой:
+
+   ```powershell
+   cd tools\lm-relay
+   .\deploy\windows\install-agent.ps1 `
+     -AgentPath .\agent.exe `
+     -Relay https://lm.example.com `
+     -Code K7M4-P9QX
+   ```
+
+5. Устройства появятся в списке серверов автоматически. В настройках они
+   сгруппированы по аккаунту relay.
+
+Код действует 10 минут и срабатывает один раз. Пароль relay в приложении не
+сохраняется. Полная инструкция: [«Аккаунты relay»](https://github.com/creator-mine/lm-chat/wiki/Accounts).
+
 ## Адрес сервера
 
 Узнать IP компьютера с LM Studio:

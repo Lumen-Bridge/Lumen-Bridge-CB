@@ -99,13 +99,17 @@ class SettingsScreen extends StatelessWidget {
                     ),
                   ),
                 )
-              else
-                ...state.servers.map(
-                  (server) => Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: _ServerTile(server: server),
-                  ),
-                ),
+              else ...[
+                for (final group in state.serverGroups) ...[
+                  if (state.data.relayAccounts.isNotEmpty)
+                    _ServerGroupHeader(group: group),
+                  for (final server in group.servers)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: _ServerTile(server: server),
+                    ),
+                ],
+              ],
               const SizedBox(height: 14),
               _SectionHeader(
                 title: 'Аккаунт relay',
@@ -992,6 +996,67 @@ Future<void> _editServer(BuildContext context, {ServerConfig? server}) async {
     state.addServer(result);
   } else {
     state.updateServer(result);
+  }
+}
+
+class _ServerGroupHeader extends StatelessWidget {
+  const _ServerGroupHeader({required this.group});
+
+  final ServerListGroup group;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final account = group.account;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 7),
+      child: Row(
+        children: [
+          Icon(
+            account == null ? Icons.dns_outlined : Icons.cloud_outlined,
+            size: 16,
+            color: scheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  group.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                if (group.subtitle.isNotEmpty)
+                  Text(
+                    group.subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      color: scheme.onSurfaceVariant.withValues(alpha: 0.8),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            '${group.servers.length}',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
