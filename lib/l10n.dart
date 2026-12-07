@@ -1184,7 +1184,7 @@ class L10n {
     'Восстановить доступ без старого устройства':
         'Restore access without the old device',
     'Локальная сеть': 'Local network',
-    'Включена · {count} устройств': 'Enabled · {count} devices',
+    'Включена · устройств: {count}': 'Enabled · devices: {count}',
     'Дополнительный способ без relay': 'Alternative without relay',
     'Чаты': 'Chats',
     'Вложения': 'Attachments',

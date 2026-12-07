@@ -718,7 +718,7 @@ class _SyncScreenState extends State<SyncScreen> {
                   title: const Text('Локальная сеть'),
                   subtitle: Text(
                     sync.enabled
-                        ? L10n.tf('Включена · {count} устройств', {
+                        ? L10n.tf('Включена · устройств: {count}', {
                             'count': '${sync.pairedPeers.length}',
                           })
                         : 'Дополнительный способ без relay',
