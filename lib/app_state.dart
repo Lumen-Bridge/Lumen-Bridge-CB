@@ -35,10 +35,14 @@ import 'sync/service.dart';
 part 'app_state_transfer.dart';
 
 class ModelFetchResult {
-  ModelFetchResult({this.models = const [], this.error});
+  ModelFetchResult({this.models = const [], this.error, this.warning});
 
   final List<LmModelInfo> models;
   final String? error;
+
+  /// Non-fatal information, for example that the provider has no model list
+  /// and the configured default model is used.
+  final String? warning;
 
   bool get ok => error == null;
 }
@@ -1150,6 +1154,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
         var models = await _client.fetchModelsInfo(server);
+        var usedDefault = false;
         if (server.isExternal &&
             models.isEmpty &&
             server.defaultModel.trim().isNotEmpty) {
@@ -1159,11 +1164,17 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
               displayName: server.defaultModel.trim(),
             ),
           ];
+          usedDefault = true;
         }
         _catalog.set(server.id, models);
         _serverOnline[server.id] = true;
         notifyListeners();
-        return ModelFetchResult(models: models);
+        final warning = usedDefault
+            ? L10n.tf('Список моделей недоступен — используется {model}', {
+                'model': server.defaultModel.trim(),
+              })
+            : null;
+        return ModelFetchResult(models: models, warning: warning);
       } catch (error) {
         lastError = error;
         if (server.isExternal &&
@@ -1179,7 +1190,13 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
           _catalog.set(server.id, fallback);
           _serverOnline[server.id] = true;
           notifyListeners();
-          return ModelFetchResult(models: fallback);
+          return ModelFetchResult(
+            models: fallback,
+            warning: L10n.tf(
+              'Список моделей недоступен — используется {model}',
+              {'model': server.defaultModel.trim()},
+            ),
+          );
         }
         if (attempt == 0 &&
             !server.isExternal &&
@@ -2569,6 +2586,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       await for (final chunk in stream) {
         if (chunk.usage != null) _applyUsage(placeholder, chunk.usage!);
         if (chunk.elapsedMs != null) serverElapsedMs = chunk.elapsedMs;
+        if (chunk.notice != null && chunk.notice!.trim().isNotEmpty) {
+          placeholder.notice = chunk.notice!.trim();
+          _scheduleSave();
+          notifyListeners();
+        }
         final toolCall = chunk.toolCall;
         if (toolCall != null) {
           applyToolCallEvent(placeholder.toolCalls, toolCall);

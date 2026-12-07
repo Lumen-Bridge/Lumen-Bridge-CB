@@ -8,6 +8,7 @@ import '../format_utils.dart';
 import '../l10n_text.dart';
 import '../models.dart';
 import '../plugin_client.dart';
+import 'provider_editor.dart';
 
 class ServerEditDialog extends StatefulWidget {
   const ServerEditDialog({super.key, this.server});
@@ -101,46 +102,6 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
 
   bool get _relayEnabled => !_external && _mode != ServerConnectionMode.local;
 
-  static const _presets =
-      <({String label, ServerProtocol protocol, String url, String name})>[
-        (
-          label: 'OpenAI · Responses',
-          protocol: ServerProtocol.openAiResponses,
-          url: 'https://api.openai.com',
-          name: 'OpenAI',
-        ),
-        (
-          label: 'OpenAI · Chat',
-          protocol: ServerProtocol.openAiChat,
-          url: 'https://api.openai.com',
-          name: 'OpenAI',
-        ),
-        (
-          label: 'Anthropic',
-          protocol: ServerProtocol.anthropic,
-          url: 'https://api.anthropic.com',
-          name: 'Anthropic',
-        ),
-        (
-          label: 'OpenRouter',
-          protocol: ServerProtocol.openAiChat,
-          url: 'https://openrouter.ai/api',
-          name: 'OpenRouter',
-        ),
-        (
-          label: 'Groq',
-          protocol: ServerProtocol.openAiChat,
-          url: 'https://api.groq.com/openai',
-          name: 'Groq',
-        ),
-        (
-          label: 'Ollama',
-          protocol: ServerProtocol.openAiChat,
-          url: 'http://localhost:11434',
-          name: 'Ollama',
-        ),
-      ];
-
   void _setProtocol(ServerProtocol protocol) {
     setState(() {
       _protocol = protocol;
@@ -157,9 +118,7 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
     });
   }
 
-  void _applyPreset(
-    ({String label, ServerProtocol protocol, String url, String name}) preset,
-  ) {
+  void _applyPreset(ProviderPreset preset) {
     setState(() {
       _protocol = preset.protocol;
       _url.text = preset.url;
@@ -282,11 +241,12 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
 
   void _save() {
     final server = _build();
+    final addressError = server.addressError;
     if ((_external || _mode == ServerConnectionMode.local) &&
-        server.baseUrl.trim().isEmpty) {
+        addressError != null) {
       setState(() {
         _testOk = false;
-        _testMessage = L10n.t('Укажите адрес сервера');
+        _testMessage = L10n.t(addressError);
       });
       return;
     }
@@ -377,11 +337,12 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
   Future<void> _test() async {
     final state = context.read<AppState>();
     final server = _build();
+    final addressError = server.addressError;
     if ((_external || _mode == ServerConnectionMode.local) &&
-        server.baseUrl.isEmpty) {
+        addressError != null) {
       setState(() {
         _testOk = false;
-        _testMessage = 'Укажите адрес сервера';
+        _testMessage = L10n.t(addressError);
       });
       return;
     }
@@ -424,10 +385,11 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
             'count': result.models.length,
           }),
     );
+    if (result.warning != null) lines.add(result.warning!);
     if (result.error == null) {
       lines.add(
         _external
-            ? L10n.tf('Протокол: {value}', {'value': _protocolLabel(_protocol)})
+            ? L10n.tf('Протокол: {value}', {'value': providerLabel(_protocol)})
             : L10n.tf('Транспорт: {value}', {
                 'value': state.transportName(server),
               }),
@@ -497,111 +459,23 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
               decoration: InputDecoration(labelText: L10n.t('Название')),
             ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<ServerProtocol>(
-              key: ValueKey(_protocol),
-              initialValue: _protocol,
-              isExpanded: true,
-              decoration: InputDecoration(labelText: L10n.t('Протокол')),
-              items: [
-                for (final protocol in ServerProtocol.values)
-                  DropdownMenuItem(
-                    value: protocol,
-                    child: Text(_protocolLabel(protocol)),
-                  ),
-              ],
-              onChanged: (value) {
-                if (value != null) _setProtocol(value);
-              },
-            ),
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: [
-                  for (final preset in _presets)
-                    ActionChip(
-                      label: Text(
-                        preset.label,
-                        style: const TextStyle(fontSize: 11.5),
-                      ),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => _applyPreset(preset),
-                    ),
-                ],
-              ),
+            ProviderSelector(
+              protocol: _protocol,
+              onChanged: _setProtocol,
+              onPreset: _applyPreset,
             ),
             const SizedBox(height: 12),
-            TextField(
-              controller: _url,
-              keyboardType: TextInputType.url,
-              autocorrect: false,
-              onChanged: (_) => setState(() {
+            ProviderConnectionFields(
+              protocol: _protocol,
+              url: _url,
+              apiKey: _key,
+              defaultModel: _defaultModel,
+              accountLinked: _accountLinked,
+              relayMode: _mode == ServerConnectionMode.relay,
+              onUrlChanged: () => setState(() {
                 if (_bridgeError != null) _bridgeError = null;
               }),
-              decoration: InputDecoration(
-                labelText: _external
-                    ? L10n.t('Адрес API')
-                    : _mode == ServerConnectionMode.relay
-                    ? L10n.t('Локальный адрес (необязательно)')
-                    : L10n.t('Адрес в локальной сети'),
-                hintText: _external
-                    ? (_protocol == ServerProtocol.anthropic
-                          ? 'https://api.anthropic.com'
-                          : 'https://api.openai.com')
-                    : 'http://192.168.1.50:1234',
-                helperText: _external
-                    ? L10n.t('Без /v1 — приложение добавит путь само.')
-                    : _mode == ServerConnectionMode.relay
-                    ? L10n.t('Хранится для смешанного режима.')
-                    : null,
-              ),
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _key,
-              obscureText: true,
-              decoration: InputDecoration(
-                labelText: _external
-                    ? L10n.t('API-ключ')
-                    : L10n.t('API-токен (если включён)'),
-                helperText: _external
-                    ? (_protocol == ServerProtocol.anthropic
-                          ? L10n.t(
-                              'Обязателен для Anthropic. Хранится в защищённом '
-                              'хранилище устройства.',
-                            )
-                          : L10n.t(
-                              'Хранится в защищённом хранилище устройства. '
-                              'Можно оставить пустым для локального сервера.',
-                            ))
-                    : _accountLinked
-                    ? L10n.t(
-                        'Для профилей из аккаунта relay не требуется: агент '
-                        'подставляет токен на сервере. Нужен только для '
-                        'прямого доступа по LAN.',
-                      )
-                    : null,
-                helperMaxLines: 3,
-              ),
-            ),
-            if (_external) ...[
-              const SizedBox(height: 12),
-              TextField(
-                controller: _defaultModel,
-                autocorrect: false,
-                decoration: InputDecoration(
-                  labelText: L10n.t('Модель по умолчанию (ID)'),
-                  hintText: _protocol == ServerProtocol.anthropic
-                      ? 'claude-sonnet-4-20250514'
-                      : 'gpt-4.1-mini',
-                  helperText: L10n.t(
-                    'Нужна, если провайдер не отдаёт список моделей.',
-                  ),
-                ),
-              ),
-            ],
             const SizedBox(height: 12),
             if (!_external) ...[
               Align(
@@ -979,13 +853,6 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
     );
   }
 }
-
-String _protocolLabel(ServerProtocol protocol) => switch (protocol) {
-  ServerProtocol.lmStudio => L10n.t('LM Studio (нативный API)'),
-  ServerProtocol.openAiChat => 'OpenAI · Chat Completions',
-  ServerProtocol.openAiResponses => 'OpenAI · Responses',
-  ServerProtocol.anthropic => 'Anthropic · Messages',
-};
 
 class _LinkedRelayCard extends StatelessWidget {
   const _LinkedRelayCard({

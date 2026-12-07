@@ -769,6 +769,9 @@ class L10n {
     'Чат через мост': 'Chat via bridge',
     'Сначала укажите адрес сервера': 'Enter the server address first',
     'Укажите адрес сервера': 'Enter the server address',
+    'Некорректный адрес сервера': 'Invalid server address',
+    'Адрес должен начинаться с http:// или https://':
+        'The address must start with http:// or https://',
     'Позволяет грузить все слои на GPU через lms load.':
         'Allows loading all layers on GPU via lms load.',
     'Чат через мостик': 'Chat via bridge',
@@ -776,7 +779,6 @@ class L10n {
     'Нужен обновлённый lms_gpu_bridge.py.':
         'An updated lms_gpu_bridge.py is required.',
     'Адрес LM Studio': 'LM Studio address',
-    'Работает только в локальной сети': 'Works on the local network only',
     'MCP-инструменты': 'MCP tools',
     'Модель вызывает инструменты плагина (файлы, команды). '
             'Нужен LM Studio 0.4+, API-токен, разрешение на серверы '
@@ -1236,6 +1238,7 @@ class L10n {
         'You can enter the ID manually when the model list is unavailable.',
     'Выбрать': 'Select',
     'Ввести ID модели вручную': 'Enter the model ID manually',
+    'Текущая модель — нет в списке': 'Current model — not present in the list',
     'Anthropic поддерживает только обычный текст.':
         'Anthropic supports plain text only.',
     'Anthropic не поддерживает структурированный вывод':
@@ -1248,6 +1251,14 @@ class L10n {
     'Ошибка OpenAI': 'OpenAI error',
     'Ошибка Anthropic': 'Anthropic error',
     'Ошибка API': 'API error',
+    'Ответ обрезан по лимиту токенов':
+        'The answer was truncated by the token limit',
+    'Ответ остановлен фильтром содержимого':
+        'The answer was stopped by the content filter',
+    'Провайдер не принял параметры: {fields}':
+        'The provider did not accept: {fields}',
+    'Список моделей недоступен — используется {model}':
+        'The model list is unavailable — using {model}',
     'Неожиданный ответ от сервера моделей':
         'Unexpected response from the model server',
     'Сервер вернул некорректный JSON': 'The server returned invalid JSON',

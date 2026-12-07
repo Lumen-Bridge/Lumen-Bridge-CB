@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lm_chat/app_state.dart';
+import 'package:lm_chat/models.dart';
 import 'package:lm_chat/widgets/server_edit_dialog.dart';
 import 'package:provider/provider.dart';
 
@@ -36,6 +37,57 @@ void main() {
     expect(find.text('Модель по умолчанию (ID)'), findsOneWidget);
     expect(find.text('Режим подключения'), findsNothing);
     expect(find.text('Мост GPU — необязательно'), findsNothing);
+  });
+
+  testWidgets('the dialog saves protocol and default model', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final state = AppState();
+    addTearDown(state.dispose);
+    ServerConfig? result;
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>.value(
+        value: state,
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async {
+                  result = await showDialog<ServerConfig>(
+                    context: context,
+                    builder: (_) => const ServerEditDialog(),
+                  );
+                },
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(ActionChip, 'Anthropic'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'API-ключ'),
+      'sk-ant-test',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Модель по умолчанию (ID)'),
+      'claude-sonnet-4-20250514',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Сохранить'));
+    await tester.pumpAndSettle();
+
+    expect(result, isNotNull);
+    expect(result!.protocol, ServerProtocol.anthropic);
+    expect(result!.defaultModel, 'claude-sonnet-4-20250514');
+    expect(result!.apiKey, 'sk-ant-test');
   });
 
   testWidgets('Anthropic preset fills the API address', (tester) async {

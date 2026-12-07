@@ -11,11 +11,13 @@ void main() {
   String? lastBody;
   Map<String, String> lastHeaders = const {};
   String? lastPath;
+  bool rejectTemperature = false;
 
   setUp(() async {
     lastBody = null;
     lastHeaders = const {};
     lastPath = null;
+    rejectTemperature = false;
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     baseUrl = 'http://127.0.0.1:${server.port}';
 
@@ -57,6 +59,18 @@ void main() {
           await request.response.close();
         case '/v1/chat/completions':
           final body = jsonDecode(lastBody ?? '{}') as Map<String, dynamic>;
+          if (rejectTemperature && body.containsKey('temperature')) {
+            rejectTemperature = false;
+            request.response.statusCode = 400;
+            request.response.headers.contentType = ContentType.json;
+            request.response.write(
+              jsonEncode({
+                'error': {'message': "Unsupported value: 'temperature'"},
+              }),
+            );
+            await request.response.close();
+            return;
+          }
           if (body.containsKey('max_tokens')) {
             request.response.statusCode = 400;
             request.response.headers.contentType = ContentType.json;
@@ -192,6 +206,31 @@ void main() {
     final body = jsonDecode(lastBody!) as Map<String, dynamic>;
     expect(body['max_completion_tokens'], 50);
     expect(body.containsKey('max_tokens'), isFalse);
+  });
+
+  test('OpenAI reports parameters the provider rejected', () async {
+    rejectTemperature = true;
+    final client = LmClient();
+    addTearDown(client.close);
+
+    final chunks = await client
+        .streamChat(
+          server: config(ServerProtocol.openAiChat),
+          model: 'gpt-5',
+          messages: [
+            {'role': 'user', 'content': 'Hello'},
+          ],
+          temperature: 0.7,
+          topP: 0.9,
+          maxTokens: 0,
+        )
+        .toList();
+
+    final notice = chunks.map((chunk) => chunk.notice).whereType<String>();
+    expect(notice, contains('Провайдер не принял параметры: temperature'));
+    final body = jsonDecode(lastBody!) as Map<String, dynamic>;
+    expect(body.containsKey('temperature'), isFalse);
+    expect(chunks.map((chunk) => chunk.content).join(), 'Hi');
   });
 
   test('Responses API builds input and parses events', () async {

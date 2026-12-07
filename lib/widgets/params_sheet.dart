@@ -368,7 +368,7 @@ class _ParamsSheetState extends State<_ParamsSheet> {
                     selected: _formatMode == ResponseFormatMode.jsonSchema,
                     onTap: () => _selectFormat(ResponseFormatMode.jsonSchema),
                   ),
-                if (!external)
+                if (server?.supportsGrammar ?? true)
                   _FormatChip(
                     label: 'GBNF',
                     selected: _formatMode == ResponseFormatMode.grammar,

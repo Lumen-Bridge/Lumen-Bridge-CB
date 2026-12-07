@@ -559,7 +559,7 @@ class SettingsScreen extends StatelessWidget {
               const SizedBox(height: 18),
               Center(
                 child: Text(
-                  'LM Chat · $appVersionLabel\nРаботает только в локальной сети',
+                  'LM Chat · $appVersionLabel\nLM Studio · OpenAI · Anthropic',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 12,

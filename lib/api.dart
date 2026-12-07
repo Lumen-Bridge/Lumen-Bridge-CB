@@ -4,66 +4,27 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import 'api_exception.dart';
+import 'chat_chunks.dart';
 import 'e2e.dart';
 import 'l10n.dart';
 import 'models.dart';
+import 'providers/anthropic_protocol.dart';
+import 'providers/openai_protocol.dart';
+import 'providers/provider_common.dart';
 import 'stream_probe.dart';
 
-class ApiException implements Exception {
-  ApiException(this.message, {this.statusCode});
+export 'api_exception.dart';
+export 'chat_chunks.dart';
+export 'providers/anthropic_protocol.dart' show buildAnthropicBody;
+export 'providers/openai_protocol.dart'
+    show buildOpenAiChatBody, buildOpenAiResponsesBody;
 
-  final String message;
+class _OpenAiSendResult {
+  const _OpenAiSendResult(this.response, this.dropped);
 
-  /// HTTP status when the error came from a response, so callers can tell a
-  /// missing endpoint from a network failure.
-  final int? statusCode;
-
-  @override
-  String toString() => message;
-}
-
-/// Token usage reported by LM Studio for one answer.
-class ChatUsage {
-  const ChatUsage({this.promptTokens, this.completionTokens, this.totalTokens});
-
-  final int? promptTokens;
-  final int? completionTokens;
-  final int? totalTokens;
-
-  bool get isEmpty =>
-      promptTokens == null && completionTokens == null && totalTokens == null;
-
-  factory ChatUsage.fromJson(Map<dynamic, dynamic> json) {
-    int? read(String key) => (json[key] as num?)?.toInt();
-    return ChatUsage(
-      promptTokens: read('prompt_tokens') ?? read('input_tokens'),
-      completionTokens: read('completion_tokens') ?? read('output_tokens'),
-      totalTokens: read('total_tokens'),
-    );
-  }
-}
-
-class ChatChunk {
-  const ChatChunk(
-    this.content,
-    this.reasoning, {
-    this.usage,
-    this.elapsedMs,
-    this.toolCall,
-  });
-
-  final String content;
-  final String reasoning;
-
-  /// Set on the final chunk when LM Studio returns token usage.
-  final ChatUsage? usage;
-
-  /// Server-side generation time of a bridge job, in milliseconds.
-  final int? elapsedMs;
-
-  /// A tool call boundary reported by the native `/api/v1/chat` stream. Carries
-  /// no text of its own; the UI records it next to the answer.
-  final ToolCallEvent? toolCall;
+  final http.StreamedResponse response;
+  final List<String> dropped;
 }
 
 class ModelLoadResult {
@@ -426,19 +387,7 @@ class LmClient {
     return _parseModels(list);
   }
 
-  List<LmModelInfo> _parseModels(List list) {
-    final models = <LmModelInfo>[];
-    for (final item in list) {
-      if (item is! Map) continue;
-      final info = LmModelInfo.fromJson(Map<String, dynamic>.from(item));
-      if (info.key.isNotEmpty) models.add(info);
-    }
-    models.sort((a, b) {
-      if (a.isLoaded != b.isLoaded) return a.isLoaded ? -1 : 1;
-      return a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase());
-    });
-    return models;
-  }
+  List<LmModelInfo> _parseModels(List list) => parseModelList(list);
 
   Future<List<LmModelInfo>> _fetchOpenAiModels(ServerConfig server) async {
     final response = await _clientFor(server)
@@ -947,41 +896,10 @@ class LmClient {
       if (payload.isEmpty) continue;
       if (payload == '[DONE]') break;
 
-      final Map<String, dynamic> json;
-      try {
-        json = jsonDecode(payload) as Map<String, dynamic>;
-      } catch (_) {
-        continue;
-      }
-
-      final error = json['error'];
-      if (error != null) {
-        final message = error is Map
-            ? (error['message']?.toString() ?? 'Ошибка сервера')
-            : error.toString();
-        throw ApiException(message);
-      }
-
-      final usage = json['usage'];
-      if (usage is Map) {
-        final parsed = ChatUsage.fromJson(usage);
-        if (!parsed.isEmpty) yield ChatChunk('', '', usage: parsed);
-      }
-
-      final choices = json['choices'];
-      if (choices is! List || choices.isEmpty) continue;
-      final first = choices.first;
-      if (first is! Map) continue;
-      final delta = first['delta'];
-      if (delta is! Map) continue;
-
-      final content = delta['content'] as String? ?? '';
-      final reasoning =
-          delta['reasoning_content'] as String? ??
-          delta['reasoning'] as String? ??
-          '';
-      if (content.isNotEmpty || reasoning.isNotEmpty) {
-        yield ChatChunk(content, reasoning);
+      final json = decodeEventPayload(payload);
+      if (json == null) continue;
+      for (final chunk in openAiCompletionsChunksFromEvent(json)) {
+        yield chunk;
       }
     }
   }
@@ -1003,8 +921,17 @@ class LmClient {
       maxTokens: maxTokens,
       format: format,
     );
-    final response = await _sendOpenAi(server, body, format: format);
-    yield* _parseOpenAiCompletions(response, server);
+    final sent = await _sendOpenAi(server, body, format: format);
+    if (sent.dropped.isNotEmpty) {
+      yield ChatChunk(
+        '',
+        '',
+        notice: L10n.tf('Провайдер не принял параметры: {fields}', {
+          'fields': sent.dropped.join(', '),
+        }),
+      );
+    }
+    yield* _parseOpenAiCompletions(sent.response, server);
   }
 
   Stream<ChatChunk> _streamOpenAiResponses({
@@ -1024,7 +951,17 @@ class LmClient {
       maxTokens: maxTokens,
       format: format,
     );
-    final response = await _sendOpenAi(server, body);
+    final sent = await _sendOpenAi(server, body);
+    if (sent.dropped.isNotEmpty) {
+      yield ChatChunk(
+        '',
+        '',
+        notice: L10n.tf('Провайдер не принял параметры: {fields}', {
+          'fields': sent.dropped.join(', '),
+        }),
+      );
+    }
+    final response = sent.response;
     if (response.statusCode != 200) {
       final error = await response.stream.bytesToString();
       throw ApiException(
@@ -1044,36 +981,10 @@ class LmClient {
       if (!trimmed.startsWith('data:')) continue;
       final payload = trimmed.substring(5).trim();
       if (payload.isEmpty || payload == '[DONE]') continue;
-      final json = _decodeEvent(payload);
+      final json = decodeEventPayload(payload);
       if (json == null) continue;
-
-      final type = json['type']?.toString() ?? '';
-      switch (type) {
-        case 'response.output_text.delta':
-        case 'response.refusal.delta':
-          final delta = json['delta']?.toString() ?? '';
-          if (delta.isNotEmpty) yield ChatChunk(delta, '');
-          break;
-        case 'response.reasoning_summary_text.delta':
-        case 'response.reasoning_text.delta':
-          final delta = json['delta']?.toString() ?? '';
-          if (delta.isNotEmpty) yield ChatChunk('', delta);
-          break;
-        case 'response.completed':
-        case 'response.incomplete':
-          final result = json['response'];
-          final usage = result is Map ? result['usage'] : null;
-          if (usage is Map) {
-            final parsed = ChatUsage.fromJson(usage);
-            if (!parsed.isEmpty) yield ChatChunk('', '', usage: parsed);
-          }
-          break;
-        case 'response.failed':
-          throw ApiException(
-            _providerError(json, L10n.t('Запрос OpenAI не выполнен')),
-          );
-        case 'error':
-          throw ApiException(_providerError(json, L10n.t('Ошибка OpenAI')));
+      for (final chunk in responsesChunksFromEvent(json)) {
+        yield chunk;
       }
     }
   }
@@ -1124,75 +1035,24 @@ class LmClient {
       if (!trimmed.startsWith('data:')) continue;
       final payload = trimmed.substring(5).trim();
       if (payload.isEmpty || payload == '[DONE]') continue;
-      final json = _decodeEvent(payload);
+      final json = decodeEventPayload(payload);
       if (json == null) continue;
-
-      switch (json['type']?.toString() ?? '') {
-        case 'message_start':
-          final message = json['message'];
-          final usage = message is Map ? message['usage'] : null;
-          if (usage is Map) {
-            promptTokens =
-                ((usage['input_tokens'] as num?)?.toInt() ?? 0) +
-                ((usage['cache_read_input_tokens'] as num?)?.toInt() ?? 0) +
-                ((usage['cache_creation_input_tokens'] as num?)?.toInt() ?? 0);
-            final completion = (usage['output_tokens'] as num?)?.toInt() ?? 0;
-            yield ChatChunk(
-              '',
-              '',
-              usage: ChatUsage(
-                promptTokens: promptTokens,
-                completionTokens: completion,
-                totalTokens: promptTokens + completion,
-              ),
-            );
-          }
-          break;
-        case 'content_block_delta':
-          final delta = json['delta'];
-          if (delta is! Map) break;
-          switch (delta['type']?.toString() ?? '') {
-            case 'text_delta':
-              final text = delta['text']?.toString() ?? '';
-              if (text.isNotEmpty) yield ChatChunk(text, '');
-              break;
-            case 'thinking_delta':
-              final text = delta['thinking']?.toString() ?? '';
-              if (text.isNotEmpty) yield ChatChunk('', text);
-              break;
-          }
-          break;
-        case 'message_delta':
-          final usage = json['usage'];
-          if (usage is Map) {
-            final completion = (usage['output_tokens'] as num?)?.toInt();
-            if (completion != null) {
-              yield ChatChunk(
-                '',
-                '',
-                usage: ChatUsage(
-                  promptTokens: promptTokens,
-                  completionTokens: completion,
-                  totalTokens: promptTokens + completion,
-                ),
-              );
-            }
-          }
-          break;
-        case 'message_stop':
-          return;
-        case 'error':
-          throw ApiException(_providerError(json, L10n.t('Ошибка Anthropic')));
+      final event = anthropicEventFromJson(json, promptTokens: promptTokens);
+      promptTokens = event.promptTokens ?? promptTokens;
+      for (final chunk in event.chunks) {
+        yield chunk;
       }
+      if (event.done) return;
     }
   }
 
-  Future<http.StreamedResponse> _sendOpenAi(
+  Future<_OpenAiSendResult> _sendOpenAi(
     ServerConfig server,
     Map<String, dynamic> body, {
     ResponseFormat? format,
   }) async {
     Object? lastBody;
+    final dropped = <String>[];
     for (var attempt = 0; attempt < 7; attempt++) {
       final request = http.Request('POST', server.chatUri);
       _headers(server).forEach((key, value) => request.headers[key] = value);
@@ -1202,7 +1062,7 @@ class LmClient {
           .send(request)
           .timeout(responseTimeout);
       if (response.statusCode != 400 && response.statusCode != 422) {
-        return response;
+        return _OpenAiSendResult(response, dropped);
       }
       final text = await response.stream.bytesToString();
       lastBody = text;
@@ -1218,13 +1078,16 @@ class LmClient {
       } else if (body.containsKey('temperature') &&
           _mentions(text, 'temperature')) {
         body.remove('temperature');
+        dropped.add('temperature');
         retried = true;
       } else if (body.containsKey('top_p') && _mentions(text, 'top_p')) {
         body.remove('top_p');
+        dropped.add('top_p');
         retried = true;
       } else if (body.containsKey('max_output_tokens') &&
           _mentions(text, 'max_output_tokens')) {
         body.remove('max_output_tokens');
+        dropped.add('max_output_tokens');
         retried = true;
       } else if (body.containsKey('response_format') &&
           _mentions(text, 'response_format')) {
@@ -1235,12 +1098,14 @@ class LmClient {
           body['response_format'] = const {'type': 'json_object'};
         } else {
           body.remove('response_format');
+          dropped.add('response_format');
         }
         retried = true;
       } else if (body.containsKey('text') &&
           (_mentions(text, 'text.format') ||
               _mentions(text, 'response_format'))) {
         body.remove('text');
+        dropped.add('text.format');
         retried = true;
       }
       if (!retried) {
@@ -1280,64 +1145,12 @@ class LmClient {
       final payload = trimmed.substring(5).trim();
       if (payload.isEmpty) continue;
       if (payload == '[DONE]') break;
-      final json = _decodeEvent(payload);
+      final json = decodeEventPayload(payload);
       if (json == null) continue;
-
-      final error = json['error'];
-      if (error != null) {
-        throw ApiException(_providerError(json, L10n.t('Ошибка API')));
-      }
-
-      final usage = json['usage'];
-      if (usage is Map) {
-        final parsed = ChatUsage.fromJson(usage);
-        if (!parsed.isEmpty) yield ChatChunk('', '', usage: parsed);
-      }
-
-      final choices = json['choices'];
-      if (choices is! List || choices.isEmpty) continue;
-      final first = choices.first;
-      if (first is! Map) continue;
-      final delta = first['delta'];
-      if (delta is! Map) continue;
-      final content = delta['content'] as String? ?? '';
-      final reasoning =
-          delta['reasoning_content'] as String? ??
-          delta['reasoning'] as String? ??
-          '';
-      if (content.isNotEmpty || reasoning.isNotEmpty) {
-        yield ChatChunk(content, reasoning);
+      for (final chunk in openAiCompletionsChunksFromEvent(json)) {
+        yield chunk;
       }
     }
-  }
-
-  Map<String, dynamic>? _decodeEvent(String payload) {
-    try {
-      final decoded = jsonDecode(payload);
-      if (decoded is Map<String, dynamic>) return decoded;
-      if (decoded is Map) return Map<String, dynamic>.from(decoded);
-    } catch (_) {
-      // Not JSON: skip the event.
-    }
-    return null;
-  }
-
-  String _providerError(Map<String, dynamic> json, String fallback) {
-    final error = json['error'];
-    if (error is Map) {
-      final message = error['message']?.toString().trim() ?? '';
-      if (message.isNotEmpty) return message;
-    }
-    final result = json['response'];
-    if (result is Map) {
-      final inner = result['error'];
-      if (inner is Map) {
-        final message = inner['message']?.toString().trim() ?? '';
-        if (message.isNotEmpty) return message;
-      }
-    }
-    final message = json['message']?.toString().trim() ?? '';
-    return message.isEmpty ? fallback : message;
   }
 
   /// Streams a chat through LM Studio's native `/api/v1/chat` endpoint, which
@@ -1461,249 +1274,6 @@ Map<String, dynamic> _chatRequestBody({
   ...?format?.requestFields(),
   'job': ?job,
 };
-
-/// Body for an OpenAI-compatible `/v1/chat/completions` endpoint.
-Map<String, dynamic> buildOpenAiChatBody({
-  required String model,
-  required List<Map<String, dynamic>> messages,
-  required double temperature,
-  required double topP,
-  required int maxTokens,
-  ResponseFormat? format,
-}) => {
-  'model': model,
-  'messages': messages,
-  'stream': true,
-  'stream_options': const {'include_usage': true},
-  if (temperature >= 0) 'temperature': temperature,
-  if (topP >= 0) 'top_p': topP,
-  if (maxTokens > 0) 'max_tokens': maxTokens,
-  if (format != null && format.mode != ResponseFormatMode.grammar)
-    ...?format.requestFields(),
-};
-
-/// Body for the OpenAI Responses API (`/v1/responses`).
-Map<String, dynamic> buildOpenAiResponsesBody({
-  required String model,
-  required List<Map<String, dynamic>> messages,
-  required double temperature,
-  required double topP,
-  required int maxTokens,
-  ResponseFormat? format,
-}) {
-  final instructions = <String>[];
-  final input = <Map<String, dynamic>>[];
-  for (final message in messages) {
-    final role = message['role']?.toString() ?? 'user';
-    final content = message['content'];
-    if (role == 'system') {
-      final text = _contentText(content);
-      if (text.isNotEmpty) instructions.add(text);
-      continue;
-    }
-    if (role != 'user' && role != 'assistant') continue;
-    final normalized = _responsesContent(content);
-    if (normalized == null) continue;
-    input.add({'role': role, 'content': normalized});
-  }
-  final text = _responsesTextFormat(format);
-  return {
-    'model': model,
-    if (instructions.isNotEmpty) 'instructions': instructions.join('\n\n'),
-    'input': input,
-    'stream': true,
-    // Do not keep server-side copies of the conversation.
-    'store': false,
-    'text': ?text,
-    if (temperature >= 0 && temperature <= 2) 'temperature': temperature,
-    if (topP >= 0 && topP <= 1) 'top_p': topP,
-    if (maxTokens > 0) 'max_output_tokens': maxTokens,
-  };
-}
-
-/// Body for Anthropic's `/v1/messages`.
-///
-/// Anthropic takes `system` separately, requires alternating roles and a
-/// positive `max_tokens`. Images are sent as base64 source blocks rather than
-/// OpenAI's `image_url` parts.
-Map<String, dynamic> buildAnthropicBody({
-  required String model,
-  required List<Map<String, dynamic>> messages,
-  required double temperature,
-  required double topP,
-  int topK = 0,
-  required int maxTokens,
-}) {
-  final systems = <String>[];
-  final turns = <Map<String, dynamic>>[];
-
-  void addTurn(String role, List<Map<String, dynamic>> blocks) {
-    if (blocks.isEmpty) return;
-    if (turns.isNotEmpty && turns.last['role'] == role) {
-      (turns.last['content'] as List).addAll(blocks);
-      return;
-    }
-    turns.add({'role': role, 'content': blocks});
-  }
-
-  for (final message in messages) {
-    final role = message['role']?.toString() ?? 'user';
-    final content = message['content'];
-    if (role == 'system') {
-      final text = _contentText(content);
-      if (text.isNotEmpty) systems.add(text);
-      continue;
-    }
-    if (role != 'user' && role != 'assistant') continue;
-    addTurn(role, _anthropicBlocks(content));
-  }
-
-  // Anthropic requires the conversation to start with a user turn. A trailing
-  // assistant turn is kept: it acts as a prefill for "continue".
-  while (turns.isNotEmpty && turns.first['role'] == 'assistant') {
-    turns.removeAt(0);
-  }
-
-  return {
-    'model': model,
-    'max_tokens': maxTokens > 0 ? maxTokens : 4096,
-    if (systems.isNotEmpty) 'system': systems.join('\n\n'),
-    'messages': turns,
-    'stream': true,
-    'temperature': temperature.clamp(0.0, 1.0).toDouble(),
-    if (topP >= 0 && topP <= 1) 'top_p': topP,
-    if (topK > 0) 'top_k': topK,
-  };
-}
-
-Map<String, dynamic>? _responsesTextFormat(ResponseFormat? format) {
-  if (format == null || format.isText) return null;
-  final fields = format.requestFields();
-  final wrapper = fields?['response_format'];
-  if (wrapper is! Map) return null;
-  final type = wrapper['type']?.toString() ?? '';
-  if (type == 'json_schema') {
-    final schema = wrapper['json_schema'];
-    if (schema is Map) {
-      return {
-        'format': {
-          'type': 'json_schema',
-          'name': schema['name']?.toString() ?? 'response',
-          'schema': schema['schema'] ?? const {'type': 'object'},
-          'strict': schema['strict'] ?? true,
-        },
-      };
-    }
-  }
-  if (type == 'json_object') {
-    return {
-      'format': {'type': 'json_object'},
-    };
-  }
-  return null;
-}
-
-String _contentText(Object? content) {
-  if (content is String) return content.trim();
-  if (content is List) {
-    final parts = <String>[];
-    for (final item in content) {
-      if (item is Map && item['type'] == 'text') {
-        final text = item['text']?.toString().trim() ?? '';
-        if (text.isNotEmpty) parts.add(text);
-      }
-    }
-    return parts.join('\n');
-  }
-  return '';
-}
-
-Object? _responsesContent(Object? content) {
-  if (content is String) {
-    final text = content.trim();
-    return text.isEmpty ? null : content;
-  }
-  if (content is! List) return null;
-  final parts = <Map<String, dynamic>>[];
-  var hasImage = false;
-  for (final item in content) {
-    if (item is! Map) continue;
-    final type = item['type']?.toString() ?? '';
-    if (type == 'text') {
-      final text = item['text']?.toString() ?? '';
-      if (text.trim().isNotEmpty) {
-        parts.add({'type': 'input_text', 'text': text});
-      }
-    } else if (type == 'image_url') {
-      final image = item['image_url'];
-      final url = image is Map ? image['url']?.toString() : image?.toString();
-      if (url != null && url.isNotEmpty) {
-        hasImage = true;
-        parts.add({'type': 'input_image', 'image_url': url});
-      }
-    }
-  }
-  if (parts.isEmpty) return null;
-  if (!hasImage) {
-    return parts
-        .map((part) => part['text']?.toString() ?? '')
-        .where((text) => text.isNotEmpty)
-        .join('\n');
-  }
-  return parts;
-}
-
-List<Map<String, dynamic>> _anthropicBlocks(Object? content) {
-  if (content is String) {
-    final text = content.trim();
-    return text.isEmpty
-        ? const []
-        : [
-            {'type': 'text', 'text': content},
-          ];
-  }
-  if (content is! List) return const [];
-  final blocks = <Map<String, dynamic>>[];
-  for (final item in content) {
-    if (item is! Map) continue;
-    final type = item['type']?.toString() ?? '';
-    if (type == 'text') {
-      final text = item['text']?.toString() ?? '';
-      if (text.trim().isNotEmpty) blocks.add({'type': 'text', 'text': text});
-    } else if (type == 'image_url') {
-      final image = item['image_url'];
-      final url = image is Map ? image['url']?.toString() : image?.toString();
-      final block = _anthropicImage(url);
-      if (block != null) blocks.add(block);
-    }
-  }
-  return blocks;
-}
-
-Map<String, dynamic>? _anthropicImage(String? url) {
-  if (url == null || url.isEmpty) return null;
-  final data = RegExp(
-    r'^data:([^;]+);base64,(.*)$',
-    dotAll: true,
-  ).firstMatch(url);
-  if (data != null) {
-    return {
-      'type': 'image',
-      'source': {
-        'type': 'base64',
-        'media_type': data.group(1),
-        'data': data.group(2),
-      },
-    };
-  }
-  if (url.startsWith('http://') || url.startsWith('https://')) {
-    return {
-      'type': 'image',
-      'source': {'type': 'url', 'url': url},
-    };
-  }
-  return null;
-}
 
 /// Body for LM Studio's native `/api/v1/chat`.
 ///
@@ -1999,15 +1569,16 @@ String friendlyNetworkError(Object error) {
     if (text.contains('failed host lookup') || text.contains('nodename')) {
       return 'Не удалось найти сервер. Проверьте адрес.';
     }
-    return 'Не удалось подключиться. Проверьте, что LM Studio запущен, '
-        'включён «Serve on Local Network» и брандмауэр не блокирует порт.';
+    return 'Не удалось подключиться. Проверьте адрес сервера, сеть и '
+        'брандмауэр. Для LM Studio также включите «Serve on Local Network».';
   }
   if (error is HandshakeException) {
     return 'Не удалось установить защищённое соединение (TLS). '
         'Проверьте сертификат сервера.';
   }
   if (error is TimeoutException) {
-    return 'Сервер не ответил вовремя. Возможно, модель ещё загружается.';
+    return 'Сервер не ответил вовремя. Возможно, модель ещё загружается '
+        'или провайдер отвечает медленно.';
   }
   if (error is HttpException) {
     return 'Соединение прервано: ${error.message}';
@@ -2020,11 +1591,12 @@ String friendlyNetworkError(Object error) {
   if (text.contains('connection refused') ||
       text.contains('connection failed') ||
       text.contains('socketexception')) {
-    return 'Не удалось подключиться. Проверьте, что LM Studio запущен, '
-        'включён «Serve on Local Network» и брандмауэр не блокирует порт.';
+    return 'Не удалось подключиться. Проверьте адрес сервера, сеть и '
+        'брандмауэр. Для LM Studio также включите «Serve on Local Network».';
   }
   if (text.contains('timed out') || text.contains('timeout')) {
-    return 'Сервер не ответил вовремя. Возможно, модель ещё загружается.';
+    return 'Сервер не ответил вовремя. Возможно, модель ещё загружается '
+        'или провайдер отвечает медленно.';
   }
   if (text.contains('connection closed') || text.contains('aborted')) {
     return 'Соединение прервано.';

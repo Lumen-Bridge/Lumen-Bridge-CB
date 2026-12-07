@@ -28,6 +28,7 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
   List<LmModelInfo> _models = const [];
   String _query = '';
   String? _error;
+  String? _warning;
   bool _loading = false;
   bool _onlyLoaded = false;
   bool _onlyVision = false;
@@ -50,6 +51,7 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
         _serverId = server.id;
         _loading = true;
         _error = null;
+        _warning = null;
       });
     }
     final result = await state.refreshModels(server);
@@ -58,6 +60,7 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
       _loading = false;
       _models = result.models;
       _error = result.error;
+      _warning = result.warning;
     });
   }
 
@@ -122,6 +125,10 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
     final chat = state.activeChat;
     final server = state.serverById(_serverId) ?? state.activeServer;
     final external = server?.isExternal ?? false;
+    final currentMissing =
+        chat != null &&
+        chat.model.isNotEmpty &&
+        !_models.any((model) => model.key == chat.model);
     final query = _query.toLowerCase();
     final filtered = _models
         .where((m) => m.isLlm)
@@ -216,6 +223,52 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                 ],
               ),
             ),
+            if (currentMissing)
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                leading: Icon(
+                  Icons.check_circle_rounded,
+                  size: 20,
+                  color: scheme.primary,
+                ),
+                title: Text(
+                  chat.model,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: scheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  L10n.t('Текущая модель — нет в списке'),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                onTap: () => _choose(
+                  LmModelInfo(key: chat.model, displayName: chat.model),
+                ),
+              ),
+            if (_warning != null)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: scheme.secondaryContainer.withValues(alpha: 0.35),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  _warning!,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: scheme.onSecondaryContainer,
+                  ),
+                ),
+              ),
             if (_error != null)
               Container(
                 width: double.infinity,

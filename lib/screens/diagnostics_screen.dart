@@ -77,6 +77,11 @@ class DiagnosticsScreen extends StatelessWidget {
                                 ? 'не выбран'
                                 : '${server.name} · ${server.normalizedBase}',
                           ),
+                          if (server != null)
+                            _InfoRow(
+                              label: 'Протокол',
+                              value: _protocolName(server.protocol),
+                            ),
                           if (server != null &&
                               server.supportsModelManagement &&
                               server.hasBridge)
@@ -979,3 +984,10 @@ class _LogTile extends StatelessWidget {
     );
   }
 }
+
+String _protocolName(ServerProtocol protocol) => switch (protocol) {
+  ServerProtocol.lmStudio => 'LM Studio',
+  ServerProtocol.openAiChat => 'OpenAI Chat Completions',
+  ServerProtocol.openAiResponses => 'OpenAI Responses',
+  ServerProtocol.anthropic => 'Anthropic Messages',
+};

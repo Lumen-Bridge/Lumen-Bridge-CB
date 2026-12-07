@@ -1,7 +1,8 @@
 # Security policy
 
-LM Chat is a local-network client for LM Studio. It is not designed to be
-exposed directly to the internet.
+LM Chat connects to LM Studio on the local network/relay and to external
+OpenAI- or Anthropic-compatible APIs over HTTPS. LM Studio itself must not be
+exposed directly to the internet; use the relay or a VPN instead.
 
 The companion LM Studio plugin is
 [lm-computer](https://github.com/creator-mine/lm-computer).
@@ -16,8 +17,9 @@ against someone else's machine.
 
 The source tree must never contain live credentials:
 
-- LM Studio API keys and bridge tokens are entered by the user and stored in the
-  platform keystore (`flutter_secure_storage`), never in `lm_chat_data.json`.
+- LM Studio, OpenAI and Anthropic API keys, plus bridge tokens, are entered by
+  the user and stored in the platform keystore (`flutter_secure_storage`),
+  never in `lm_chat_data.json`.
 - The `lm-computer` plugin generates its own token at first launch and stores it
   in `~/.config/lm-computer/token.txt` with mode `0600`.
 - The `lms-gpu-bridge` service reads `BRIDGE_TOKEN` and `LMS_API_KEY` from

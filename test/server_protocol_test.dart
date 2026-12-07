@@ -116,6 +116,20 @@ void main() {
     expect(bundle.servers.first.apiKey, isEmpty);
   });
 
+  test('address validation rejects malformed and non-HTTP URLs', () {
+    ServerConfig config(String value) =>
+        ServerConfig(id: 'id', name: 'name', baseUrl: value);
+
+    expect(config('').addressError, 'Укажите адрес сервера');
+    expect(config('http://').addressError, 'Некорректный адрес сервера');
+    expect(
+      config('ftp://example.com').addressError,
+      'Адрес должен начинаться с http:// или https://',
+    );
+    expect(config('https://api.openai.com').addressError, isNull);
+    expect(config('192.168.1.50:1234').addressError, isNull);
+  });
+
   test('clone keeps protocol and default model', () {
     final server = ServerConfig(
       id: 'id',

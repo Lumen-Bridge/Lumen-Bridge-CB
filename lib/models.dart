@@ -724,6 +724,23 @@ class ServerConfig {
     return null;
   }
 
+  /// Basic address validation before any socket is opened.
+  String? get addressError {
+    final raw = baseUrl.trim();
+    if (raw.isEmpty) return 'Укажите адрес сервера';
+    final normalized = _normalizedUrl(raw);
+    if (normalized == null) return 'Некорректный адрес сервера';
+    final uri = Uri.tryParse(normalized);
+    if (uri == null || uri.host.isEmpty) {
+      return 'Некорректный адрес сервера';
+    }
+    final scheme = uri.scheme.toLowerCase();
+    if (scheme != 'http' && scheme != 'https') {
+      return 'Адрес должен начинаться с http:// или https://';
+    }
+    return null;
+  }
+
   /// Error for the local API address, independent of the relay.
   String? get lanSecurityError => _securityErrorFor(lanBase);
 
