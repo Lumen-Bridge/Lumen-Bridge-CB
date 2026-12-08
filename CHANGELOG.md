@@ -15,6 +15,28 @@ v2.5.0-FC1
 A newer base always wins. Inside one base the new type/area tags sort after
 the legacy `r`/`c`/`W` tags, so `2.5.0-FC1` is offered over `0.1.1-c3`.
 
+## v2.5.0-FB1 — 2026-12-08
+
+### Added
+
+- Independent chat scrolling: while the user reads above the bottom, streaming
+  tokens no longer move the viewport. The 24 px bottom zone follows the stream;
+  the "down" button shows a dot when new tokens arrived.
+- Per-chat reading position: switching away during an answer and back restores
+  the same place. Chats left at the bottom reopen at the bottom.
+
+### Fixed
+
+- Bridge errors no longer dump the whole `lms load` spinner history into the
+  chat: ANSI frames, `Loading … 69%` lines and bare `[?25l` tails are removed.
+- An engine crash is explained in one line, and if the model ends up loaded the
+  answer continues with a GPU notice instead of an error.
+
+### Changed
+
+- Returning to the app no longer jumps to the newest message when the user was
+  reading above.
+
 ## v2.5.0-FC4 — 2026-12-08
 
 ### Changed
