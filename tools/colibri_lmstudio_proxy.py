@@ -30,8 +30,10 @@ Then point the official APK at `http://LAN_IP:8000`.
 from __future__ import annotations
 
 import argparse
+import base64
 import http.client
 import http.server
+import io
 import json
 import os
 import queue
@@ -81,6 +83,68 @@ def _model_has_vision(path: str, gguf: bool) -> bool:
         return False
     link = info.get("mmproj") if isinstance(info, dict) else None
     return bool(link) and os.path.isfile(str(link))
+
+
+# Image attachments from the phone are often full-resolution photos. The
+# vision tower is the slowest part on CPU, so shrink them before they reach
+# colibri. 768 px keeps enough detail and cuts the prefill by an order of
+# magnitude. Set COLIBRI_PROXY_IMAGE_MAX=0 to disable.
+MAX_IMAGE_DIMENSION = int(os.environ.get("COLIBRI_PROXY_IMAGE_MAX", "512") or 0)
+VISION_MAX_TOKENS = int(os.environ.get("COLIBRI_PROXY_VISION_MAX_TOKENS", "1024") or 0)
+
+
+def _shrink_images(payload: dict) -> None:
+    """Resize data-URL images in an OpenAI chat payload in place."""
+    if MAX_IMAGE_DIMENSION <= 0:
+        return
+    try:
+        from PIL import Image
+    except Exception:  # noqa: BLE001 - the proxy works without Pillow
+        return
+    messages = payload.get("messages")
+    if not isinstance(messages, list):
+        return
+    has_image = False
+    for message in messages:
+        content = message.get("content") if isinstance(message, dict) else None
+        if not isinstance(content, list):
+            continue
+        for part in content:
+            if not isinstance(part, dict) or part.get("type") != "image_url":
+                continue
+            image = part.get("image_url")
+            url = image.get("url") if isinstance(image, dict) else image
+            if not isinstance(url, str) or not url.startswith("data:image/"):
+                continue
+            header, _, encoded = url.partition(",")
+            if ";base64" not in header:
+                continue
+            try:
+                raw = base64.b64decode(encoded)
+                img = Image.open(io.BytesIO(raw))
+                img.load()
+                if max(img.size) > MAX_IMAGE_DIMENSION:
+                    img.thumbnail(
+                        (MAX_IMAGE_DIMENSION, MAX_IMAGE_DIMENSION),
+                        Image.LANCZOS,
+                    )
+                if img.mode not in ("RGB", "L"):
+                    img = img.convert("RGB")
+                out = io.BytesIO()
+                img.save(out, format="JPEG", quality=85, optimize=True)
+                part["image_url"] = {
+                    "url": "data:image/jpeg;base64,"
+                    + base64.b64encode(out.getvalue()).decode("ascii")
+                }
+                has_image = True
+            except Exception:  # noqa: BLE001 - keep the original image
+                continue
+    if has_image and VISION_MAX_TOKENS > 0:
+        current = payload.get("max_tokens")
+        if not isinstance(current, (int, float)) or current <= 0:
+            payload["max_tokens"] = VISION_MAX_TOKENS
+        elif current > VISION_MAX_TOKENS:
+            payload["max_tokens"] = VISION_MAX_TOKENS
 
 
 def _read_context(path: str, default: int) -> int:
@@ -1120,6 +1184,7 @@ class ProxyHandler(http.server.BaseHTTPRequestHandler):
         except ValueError:
             payload = {}
 
+        _shrink_images(payload)
         name = payload.get("model") or payload.get("key")
         try:
             model = self._ensure_chat_model(
@@ -1182,6 +1247,7 @@ class ProxyHandler(http.server.BaseHTTPRequestHandler):
             )
             return
 
+        _shrink_images(payload)
         payload_size = len(
             json.dumps(payload, ensure_ascii=False).encode("utf-8")
         )
