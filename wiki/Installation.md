@@ -45,7 +45,7 @@ adb install -r lumen-bridge-<версия>.apk
 Скачайте `lumen-bridge-<версия>-linux-x64.tar.gz` из
 [Releases](https://github.com/Lumen-Bridge/Lumen-Bridge-App/releases),
 распакуйте и запустите `lm_chat`. Либо соберите приложение по инструкции
-[Building](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Building#linux)
+[Building](Building.md#linux)
 и запустите `build/linux/x64/release/bundle/lm_chat`.
 
 Для запуска вместе с colibri используйте `./start.sh`: скрипт найдёт `coli`
@@ -63,9 +63,9 @@ adb install -r lumen-bridge-<версия>.apk
 3. Нажмите «Проверить подключение». Приложение само определит LM Studio,
    colibri или generic OpenAI-сервер.
 4. Выберите модель. Для LM Studio при необходимости настройте контекст и
-   оффлоад ([LM-Studio](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/LM-Studio));
+   оффлоад ([LM-Studio](LM-Studio.md));
    для colibri модель и контекст задаются при запуске
-   ([colibri](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Colibri)).
+   ([colibri](Colibri.md)).
 5. Напишите первое сообщение.
 
 ### OpenAI или Anthropic
@@ -118,7 +118,7 @@ Relay нужен, если LM Studio должна быть доступна вн
    сгруппированы по аккаунту relay.
 
 Код действует 10 минут и срабатывает один раз. Пароль relay в приложении не
-сохраняется. Полная инструкция: [«Аккаунты relay»](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Accounts).
+сохраняется. Полная инструкция: [«Аккаунты relay»](Accounts.md).
 
 ## Адрес сервера
 

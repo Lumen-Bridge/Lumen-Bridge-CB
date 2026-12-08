@@ -89,13 +89,16 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "Lumen Bridge Contributors" "\0"
+            // Keep CompanyName/ProductName as LM Chat/lm_chat: path_provider
+            // derives %APPDATA%\LM Chat\lm_chat from them, so changing
+            // these values would hide the existing history.
+            VALUE "CompanyName", "LM Chat" "\0"
             VALUE "FileDescription", "Lumen Bridge" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "lm_chat" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 Lumen Bridge Contributors. All rights reserved." "\0"
             VALUE "OriginalFilename", "lm_chat.exe" "\0"
-            VALUE "ProductName", "Lumen Bridge" "\0"
+            VALUE "ProductName", "lm_chat" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

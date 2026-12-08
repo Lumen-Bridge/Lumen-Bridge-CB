@@ -18,13 +18,13 @@ git pull
 
 Автоматически — плашка «Доступно обновление» (проверка не чаще раза в 6 часов).
 Вручную — скачать APK из [Releases](https://github.com/Lumen-Bridge/Lumen-Bridge-App/releases).
-Полностью: [Updating](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Updating).
+Полностью: [Updating](Updating.md).
 
 ## Почему модель загружается не на 100% GPU?
 
 LM Studio подбирает оффлоад под свободную видеопамять. Часть слоёв остаётся на
 CPU — это нормально. Принудительно задать `--gpu max` можно через
-[мостик](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Bridge), но при нехватке VRAM
+[мостик](Bridge.md), но при нехватке VRAM
 загрузка может упасть. Оценка: `lms load <модель> --gpu max --estimate-only`.
 
 ## Почему ответ обрывается, когда я сворачиваю приложение?
@@ -39,7 +39,7 @@ wake lock (переключатель **«Продолжать в фоне»**).
 
 Нет. Без него чат, история, изображения и статистика работают как обычно.
 Мостик нужен для принудительного оффлоада на GPU, оценки памяти и фоновых
-заданий. См. [Bridge](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Bridge).
+заданий. См. [Bridge](Bridge.md).
 
 ## Можно ли использовать не LM Studio?
 
@@ -79,7 +79,7 @@ Android стирает её вместе с данными. Восстанови
 
 LM Studio по умолчанию отдаёт HTTP, а для домашней сети это проще. Трафик при
 этом не шифруется: токены и чаты видны в локальной сети. Подробнее — в
-[Security](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Security).
+[Security](Security.md).
 
 ## Почему приложение не подключается к серверу?
 

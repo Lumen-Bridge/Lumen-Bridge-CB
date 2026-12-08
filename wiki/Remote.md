@@ -32,7 +32,7 @@ Relay из [Lumen-Bridge-Relay](https://github.com/Lumen-Bridge/Lumen-Bridge-Rel
 Пароль в приложении не сохраняется, refresh-токен лежит в защищённом хранилище.
 Можно добавить несколько relay-аккаунтов. Подробная инструкция, привязка
 компьютера и автозапуск агента — на странице
-[«Аккаунты relay»](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Accounts).
+[«Аккаунты relay»](Accounts.md).
 
 ## Панель relay
 

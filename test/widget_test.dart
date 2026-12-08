@@ -366,7 +366,7 @@ void main() {
     ]);
 
     final markdown = state.allChatsToMarkdown();
-    expect(markdown, contains('# LM Chat — история'));
+    expect(markdown, contains('# Lumen Bridge — история'));
     expect(markdown, contains('Первый чат'));
     expect(markdown, contains('Архивный чат'));
     expect(markdown, contains('_Архив_'));

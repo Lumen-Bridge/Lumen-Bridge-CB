@@ -9,7 +9,7 @@
 (Colibri), номер `1`. Виды: `T` техническое, `S` безопасность, `H` hotfix,
 `P` pre-release, `F` функция. Части: `C` Colibri, `R` relay,
 `L` LM Computer/MCP, `B` Bridge. Подробнее — в
-[Updating](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Updating).
+[Updating](Updating.md).
 
 - Репозиторий: <https://github.com/Lumen-Bridge/Lumen-Bridge-CB>
 - Релизы: <https://github.com/Lumen-Bridge/Lumen-Bridge-App/releases>
@@ -22,7 +22,7 @@
 | Шаг | Что сделать |
 |---|---|
 | 1 | LM Studio: **Developer → Start Server** и **Serve on Local Network**. colibri: `coli serve --host 0.0.0.0 --port 8000 --api-key ...` |
-| 2 | Установить приложение: APK, Windows-установщик или Linux-архив — см. [Installation](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Installation) |
+| 2 | Установить приложение: APK, Windows-установщик или Linux-архив — см. [Installation](Installation.md) |
 | 3 | Ввести адрес сервера: `http://192.168.1.50:1234` для LM Studio или `http://192.168.1.50:8000` для colibri — без `/v1` |
 | 4 | Если в LM Studio включена авторизация, вставить API-токен |
 | 5 | Нажать «Проверить подключение», выбрать модель и писать |

@@ -29,7 +29,7 @@ relay и собственный экран обновлений.
 [lm-computer](https://github.com/creator-mine/lm-computer).
 
 [Скачать](https://github.com/Lumen-Bridge/Lumen-Bridge-App/releases/latest) ·
-[Вики](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki) ·
+[Вики](wiki/Home.md) ·
 [Issues](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/issues)
 
 ## Возможности
@@ -152,7 +152,7 @@ relay и собственный экран обновлений.
 - Universal и split APK подписаны одним ключом и имеют одинаковый
   `versionCode`, поэтому ставятся поверх предыдущих версий.
 - Переход со старого идентификатора приложения и перенос данных описаны в
-  [Installation](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Installation).
+  [Installation](wiki/Installation.md).
 
 ### Windows
 
@@ -179,7 +179,7 @@ HTTP разрешён только для локальных адресов (`19
 адреса нужен HTTPS.
 
 Подробная настройка, headless Ubuntu и параметры запуска — в
-[LM Studio](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/LM-Studio).
+[LM Studio](wiki/LM-Studio.md).
 
 ### Внешние API
 
@@ -220,39 +220,32 @@ relay, мостик GPU, MCP и управление загрузкой моде
 4. Серверы появятся автоматически в смешанном режиме и будут сгруппированы по
    аккаунту.
 
-Подробнее: [Аккаунты relay](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Accounts)
-и [Удалённый доступ](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Remote).
+Подробнее: [Аккаунты relay](wiki/Accounts.md)
+и [Удалённый доступ](wiki/Remote.md).
 
 ## Документация
 
 | Раздел | Что внутри |
 |---|---|
-| [Установка](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Installation) | Android, Windows, первый запуск, перенос данных |
-| [Обновление](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Updating) | Автообновление и ручная установка |
+| [Установка](wiki/Installation.md) | Android, Windows, первый запуск, перенос данных |
+| [Обновление](wiki/Updating.md) | Автообновление и ручная установка |
 | [colibri](wiki/Colibri) | Подключение, локальный запуск, телеметрия |
-| [LM Studio](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/LM-Studio) | Сервер, сеть, контекст, GPU, headless Ubuntu |
-| [Мостик к `lms`](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Bridge) | Загрузка моделей, оценка памяти, фоновые задания |
-| [MCP-инструменты](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/MCP) | Подключение инструментов LM Studio |
-| [Аккаунты relay](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Accounts) | Пользователи, привязка агента, группы серверов |
-| [Удалённый доступ](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Remote) | Relay, агент, E2E и отпечатки ключей |
-| [Синхронизация](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Sync) | LAN, relay, ключ восстановления, устройства |
-| [Передача сервера](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Share) | Код, QR и предупреждения о токенах |
-| [Ветки диалога](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Branches) | Ветвление и возврат к исходному чату |
-| [Частые вопросы](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/FAQ) | Короткие ответы на типовые вопросы |
-| [Устранение неполадок](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Troubleshooting) | Ошибки 401/403/404/503, сеть, relay |
-| [Безопасность](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Security) | Модель угроз, токены, E2E, обновления |
-| [Сборка и релиз](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Building) | Локальная сборка, CI и автоматический релиз |
+| [LM Studio](wiki/LM-Studio.md) | Сервер, сеть, контекст, GPU, headless Ubuntu |
+| [Мостик к `lms`](wiki/Bridge.md) | Загрузка моделей, оценка памяти, фоновые задания |
+| [MCP-инструменты](wiki/MCP.md) | Подключение инструментов LM Studio |
+| [Аккаунты relay](wiki/Accounts.md) | Пользователи, привязка агента, группы серверов |
+| [Удалённый доступ](wiki/Remote.md) | Relay, агент, E2E и отпечатки ключей |
+| [Синхронизация](wiki/Sync.md) | LAN, relay, ключ восстановления, устройства |
+| [Передача сервера](wiki/Share.md) | Код, QR и предупреждения о токенах |
+| [Ветки диалога](wiki/Branches.md) | Ветвление и возврат к исходному чату |
+| [Частые вопросы](wiki/FAQ.md) | Короткие ответы на типовые вопросы |
+| [Устранение неполадок](wiki/Troubleshooting.md) | Ошибки 401/403/404/503, сеть, relay |
+| [Безопасность](wiki/Security.md) | Модель угроз, токены, E2E, обновления |
+| [Сборка и релиз](wiki/Building.md) | Локальная сборка, CI и автоматический релиз |
 
-Исходники страниц лежат в [`wiki/`](wiki). После правок их нужно перенести в
-вики-репозиторий:
-
-```bash
-git clone https://github.com/Lumen-Bridge/Lumen-Bridge-CB.wiki.git /tmp/lm-chat-wiki
-cp wiki/*.md /tmp/lm-chat-wiki/
-git -C /tmp/lm-chat-wiki add -A
-git -C /tmp/lm-chat-wiki commit -m "Update wiki"
-git -C /tmp/lm-chat-wiki push
-```
+Документация лежит в [`wiki/`](wiki) и открывается прямо на GitHub. Если
+понадобится GitHub Wiki, страницы можно опубликовать в отдельный
+wiki-репозиторий.
 
 ## Релизы
 
@@ -299,7 +292,7 @@ flutter build apk --release --split-per-abi
 Готовые файлы: `build/app/outputs/flutter-apk/`. Для публикации нужен
 `android/key.properties` и постоянный keystore; без него release-сборка
 завершается ошибкой. Подробности — в
-[Сборке](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Building).
+[Сборке](wiki/Building.md).
 
 В `android/settings.gradle.kts` и `android/build.gradle.kts` репозитории
 `google()` заменены на зеркала Huawei Cloud и Tencent Nexus — это помогает
@@ -415,7 +408,7 @@ wiki/                          исходники вики
 - HTTP разрешён только для локальных адресов; публичный HTTP отклоняется.
 
 Подробная модель угроз — в
-[Безопасности](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Security).
+[Безопасности](wiki/Security.md).
 
 ## Ограничения
 

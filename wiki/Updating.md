@@ -102,7 +102,7 @@ Android-APK форка подписан ключом форка; официал�
 `Lumen-Bridge/Lumen-Bridge-App`. Если установлена другая сборка, удалите её и
 поставьте Lumen Bridge — **все чаты на устройстве пропадут**, поэтому сначала
 сделайте экспорт истории и профиля (см.
-[Installation](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Installation)).
+[Installation](Installation.md)).
 
 **«Не удалось проверить SHA-256».**
 Файл скачался не полностью или в описании релиза нет хеша для этого файла.
@@ -111,7 +111,7 @@ Android-APK форка подписан ключом форка; официал�
 **Windows-установщик.** В релизах лежит `lumen-bridge-setup-*.exe`, но
 автообновление запускает только EXE с валидной подписью Authenticode.
 Подписанный установщик собирается с `LMCHAT_SIGN_CERT` — см.
-[Building](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Building).
+[Building](Building.md).
 Неподписанный можно поставить вручную, но автообновление его не примет.
 
 **Android не даёт установить APK.**

@@ -91,6 +91,47 @@ void main() {
     expect(info!.assetName, 'lm-chat-0.1.1-r3-linux-x64.tar.gz');
   });
 
+  test('Lumen Bridge asset names are accepted on every platform', () {
+    const tag = 'v2.5.0-FC4';
+    final assets = [
+      {
+        'name': 'lumen-bridge-2.5.0-FC4.apk',
+        'browser_download_url':
+            'https://github.com/Lumen-Bridge/Lumen-Bridge-App/releases/download/$tag/lumen-bridge-2.5.0-FC4.apk',
+        'size': 123,
+        'digest': 'sha256:$_hash',
+      },
+      {
+        'name': 'lumen-bridge-setup-2.5.0-FC4.exe',
+        'browser_download_url':
+            'https://github.com/Lumen-Bridge/Lumen-Bridge-App/releases/download/$tag/lumen-bridge-setup-2.5.0-FC4.exe',
+        'size': 456,
+        'digest': 'sha256:$_hash',
+      },
+      {
+        'name': 'lumen-bridge-2.5.0-FC4-linux-x64.tar.gz',
+        'browser_download_url':
+            'https://github.com/Lumen-Bridge/Lumen-Bridge-App/releases/download/$tag/lumen-bridge-2.5.0-FC4-linux-x64.tar.gz',
+        'size': 789,
+        'digest': 'sha256:$_hash',
+      },
+    ];
+    final release = _release(tag: tag, assets: assets);
+    for (final expected in {
+      'android': 'lumen-bridge-2.5.0-FC4.apk',
+      'windows': 'lumen-bridge-setup-2.5.0-FC4.exe',
+      'linux': 'lumen-bridge-2.5.0-FC4-linux-x64.tar.gz',
+    }.entries) {
+      final info = UpdateService.parseRelease(
+        release,
+        platform: expected.key,
+        currentVersion: _current('2.5.0-FC3'),
+      );
+      expect(info, isNotNull, reason: expected.key);
+      expect(info!.assetName, expected.value, reason: expected.key);
+    }
+  });
+
   test('an equal or older release is not offered', () {
     expect(
       UpdateService.parseRelease(
