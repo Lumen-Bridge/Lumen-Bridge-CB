@@ -1,7 +1,7 @@
 # Обновление приложения
 
 Colib-LMChat обновляется из
-[GitHub Releases](https://github.com/ShorkAlartim/Colib-LMChat/releases).
+[GitHub Releases](https://github.com/creator-mine/lm-chat/releases).
 Отдельного магазина приложений нет.
 
 ## Схема версий
@@ -20,7 +20,7 @@ Colib-LMChat обновляется из
 внутри одной базы всегда старше их. Поэтому `v2.5.0-FC1` новее, чем
 `v0.1.1-FC1`, а `v2.5.0-FC2` новее, чем `v2.5.0-FC1`.
 
-По умолчанию обновления проверяются в `ShorkAlartim/Colib-LMChat`. Для другого
+По умолчанию обновления проверяются в `creator-mine/lm-chat`. Для другого
 репозитория соберите приложение с
 `--dart-define=LM_CHAT_REPO=owner/repo`.
 
@@ -94,7 +94,7 @@ Android-APK форка подписан ключом форка; официал�
 официальным APK из `creator-mine/lm-chat`. Если установлена другая сборка,
 удалите её и поставьте официальную — **все чаты на устройстве пропадут**,
 поэтому сначала сделайте экспорт истории и профиля (см.
-[Installation](https://github.com/ShorkAlartim/Colib-LMChat/wiki/Installation)).
+[Installation](https://github.com/creator-mine/lm-chat/wiki/Installation)).
 
 **«Не удалось проверить SHA-256».**
 Файл скачался не полностью или в описании релиза нет хеша для этого файла.
@@ -103,7 +103,7 @@ Android-APK форка подписан ключом форка; официал�
 **«Неподписанный установщик Windows».**
 Автообновление запускает только EXE с валидной подписью Authenticode.
 Подписанный установщик должен быть собран с `LMCHAT_SIGN_CERT` — см.
-[Building](https://github.com/ShorkAlartim/Colib-LMChat/wiki/Building). Неподписанный
+[Building](https://github.com/creator-mine/lm-chat/wiki/Building). Неподписанный
 можно поставить вручную, но автообновление его не примет.
 
 **Android не даёт установить APK.**

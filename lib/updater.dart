@@ -61,7 +61,7 @@ class UpdateService extends ChangeNotifier {
   /// `flutter build apk --dart-define=LM_CHAT_REPO=owner/repo`.
   static const String repoSlug = String.fromEnvironment(
     'LM_CHAT_REPO',
-    defaultValue: 'ShorkAlartim/Colib-LMChat',
+    defaultValue: 'creator-mine/lm-chat',
   );
   static final Uri _releasesUri = Uri.parse(
     'https://api.github.com/repos/$repoSlug/releases?per_page=100',

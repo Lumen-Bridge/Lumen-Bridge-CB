@@ -124,7 +124,7 @@ GPU, включите Flash Attention или возьмите более ком�
   generator). Хука «перед загрузкой модели» в API плагинов нет.
 
 Единственный надёжный путь — CLI `lms` через мостик:
-[Bridge](https://github.com/ShorkAlartim/Colib-LMChat/wiki/Bridge).
+[Bridge](https://github.com/creator-mine/lm-chat/wiki/Bridge).
 
 ## Доступ к компьютеру
 

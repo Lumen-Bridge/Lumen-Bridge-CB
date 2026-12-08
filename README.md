@@ -13,7 +13,7 @@
 Этот репозиторий также содержит ветку **Colibri-LMChat** — форк с
 поддержкой [colibri](https://github.com/JustVugg/colibri), возобновляемыми
 ответами через relay и собственным экраном обновлений. Сборки форка:
-[Releases](https://github.com/ShorkAlartim/Colib-LMChat/releases).
+[Releases](https://github.com/creator-mine/lm-chat/releases).
 
 Схема версий форка: `v2.5.0-FC1` — база `2.5.0`, вид `F` (функция),
 часть `C` (Colibri), номер `1`. Виды: `T` техническое, `S` безопасность,
@@ -244,7 +244,7 @@ relay, мостик GPU, MCP и управление загрузкой моде
 вики-репозиторий:
 
 ```bash
-git clone https://github.com/ShorkAlartim/Colib-LMChat.wiki.git /tmp/lm-chat-wiki
+git clone https://github.com/creator-mine/lm-chat.wiki.git /tmp/lm-chat-wiki
 cp wiki/*.md /tmp/lm-chat-wiki/
 git -C /tmp/lm-chat-wiki add -A
 git -C /tmp/lm-chat-wiki commit -m "Update wiki"

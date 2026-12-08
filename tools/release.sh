@@ -150,4 +150,4 @@ echo "Release files: $OUT"
 ls -lh "$OUT"
 echo
 echo "Create the release:"
-echo "  https://github.com/ShorkAlartim/Colib-LMChat/releases/new?tag=$TAG"
+echo "  https://github.com/creator-mine/lm-chat/releases/new?tag=$TAG"

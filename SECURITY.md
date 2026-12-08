@@ -10,7 +10,7 @@ network, use the relay or a VPN for remote access, and never publish its API
 token.
 
 Release tags follow `v0.1.1-r3` (base, channel, update number). Only releases
-from `ShorkAlartim/Colib-LMChat` are accepted by the updater.
+from `creator-mine/lm-chat` are accepted by the updater.
 
 The companion LM Studio plugin is
 [lm-computer](https://github.com/creator-mine/lm-computer).
@@ -42,7 +42,7 @@ the repository history. Removing the file alone is not enough.
 
 ## Updates
 
-Auto-update uses the public GitHub Releases API for `ShorkAlartim/Colib-LMChat`. The app
+Auto-update uses the public GitHub Releases API for `creator-mine/lm-chat`. The app
 accepts only an allowlisted asset name and an HTTPS `github.com` URL, caps the
 download at 400 MB, applies an overall deadline, verifies the SHA-256 digest
 from the GitHub API, and deletes a partial file on failure.

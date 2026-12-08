@@ -15,6 +15,19 @@ v2.5.0-FC1
 A newer base always wins. Inside one base the new type/area tags sort after
 the legacy `r`/`c`/`W` tags, so `2.5.0-FC1` is offered over `0.1.1-c3`.
 
+## v2.5.0-FC2 — 2026-12-08
+
+### Changed
+
+- The updater now checks `creator-mine/lm-chat` instead of the old fork
+  repository.
+- Documentation, wiki and release scripts point at the team repository.
+
+### Note
+
+- Existing installations must install 2.5.0-FC2 manually once, because the
+  previously released APK still looks for the old repository.
+
 ## v2.5.0-FC1 — 2026-12-08
 
 ### Changed
@@ -158,7 +171,7 @@ First public fork release. Based on LM Chat 2.1.2.
 
 - Fork versioning starts at `0.1.1-r1` (desktop build `5001`). Android uses
   the official upstream APK, attached to the release unchanged.
-- The updater points at `ShorkAlartim/Colib-LMChat` and can be overridden with
+- The updater points at `creator-mine/lm-chat` and can be overridden with
   `--dart-define=LM_CHAT_REPO=owner/repo`.
 - Linux update checks select `lm-chat-*-linux-x64.tar.gz` and offer the
   release page instead of the Android/Windows installer flow.

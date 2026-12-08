@@ -19,6 +19,6 @@
 
 **Ссылки**
 
-- [Репозиторий](https://github.com/ShorkAlartim/Colib-LMChat)
+- [Репозиторий](https://github.com/creator-mine/lm-chat)
 - [Плагин lm-computer](https://github.com/creator-mine/lm-computer/wiki)
-- [Releases](https://github.com/ShorkAlartim/Colib-LMChat/releases)
+- [Releases](https://github.com/creator-mine/lm-chat/releases)

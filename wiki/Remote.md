@@ -5,7 +5,7 @@ Relay из `tools/lm-relay` открывает LM Studio вне локально
 `https://relay.example.com/d/<device>/…`.
 
 Подробная установка:
-[tools/lm-relay/README.md](https://github.com/ShorkAlartim/Colib-LMChat/blob/main/tools/lm-relay/README.md).
+[tools/lm-relay/README.md](https://github.com/creator-mine/lm-chat/blob/main/tools/lm-relay/README.md).
 
 ## Режимы подключения
 

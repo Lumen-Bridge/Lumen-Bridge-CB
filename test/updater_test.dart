@@ -17,35 +17,35 @@ Map<String, dynamic> _release({
 }) => {
   'tag_name': tag,
   'body': body,
-  'html_url': 'https://github.com/ShorkAlartim/Colib-LMChat/releases/tag/$tag',
+  'html_url': 'https://github.com/creator-mine/lm-chat/releases/tag/$tag',
   'assets':
       assets ??
       [
         {
           'name': 'lm-chat-universal.apk',
           'browser_download_url':
-              'https://github.com/ShorkAlartim/Colib-LMChat/releases/download/$tag/lm-chat-universal.apk',
+              'https://github.com/creator-mine/lm-chat/releases/download/$tag/lm-chat-universal.apk',
           'size': 122,
           'digest': digest,
         },
         {
           'name': 'lm-chat-fork-0.1.1-r3.apk',
           'browser_download_url':
-              'https://github.com/ShorkAlartim/Colib-LMChat/releases/download/$tag/lm-chat-fork-0.1.1-r3.apk',
+              'https://github.com/creator-mine/lm-chat/releases/download/$tag/lm-chat-fork-0.1.1-r3.apk',
           'size': 123,
           'digest': digest,
         },
         {
           'name': 'lm-chat-setup-0.1.1-r3.exe',
           'browser_download_url':
-              'https://github.com/ShorkAlartim/Colib-LMChat/releases/download/$tag/lm-chat-setup-0.1.1-r3.exe',
+              'https://github.com/creator-mine/lm-chat/releases/download/$tag/lm-chat-setup-0.1.1-r3.exe',
           'size': 456,
           'digest': digest,
         },
         {
           'name': 'lm-chat-0.1.1-r3-linux-x64.tar.gz',
           'browser_download_url':
-              'https://github.com/ShorkAlartim/Colib-LMChat/releases/download/$tag/lm-chat-0.1.1-r3-linux-x64.tar.gz',
+              'https://github.com/creator-mine/lm-chat/releases/download/$tag/lm-chat-0.1.1-r3-linux-x64.tar.gz',
           'size': 789,
           'digest': digest,
         },
@@ -185,7 +185,7 @@ void main() {
     final assets = [
       {
         'name': 'lm-chat-setup-evil.exe',
-        'browser_download_url': 'https://github.com/ShorkAlartim/Colib-LMChat/releases/download/v0.1.2-r1/lm-chat-setup-evil.exe',
+        'browser_download_url': 'https://github.com/creator-mine/lm-chat/releases/download/v0.1.2-r1/lm-chat-setup-evil.exe',
         'size': 456,
         'digest': 'sha256:$_hash',
       },
@@ -204,7 +204,7 @@ void main() {
     final assets = [
       {
         'name': 'lm-chat-fork-0.1.1-r3.apk',
-        'browser_download_url': 'https://github.com/ShorkAlartim/Colib-LMChat/releases/download/v0.1.2-r1/lm-chat-fork-0.1.1-r3.apk',
+        'browser_download_url': 'https://github.com/creator-mine/lm-chat/releases/download/v0.1.2-r1/lm-chat-fork-0.1.1-r3.apk',
         'size': UpdateService.maxAssetBytes + 1,
         'digest': 'sha256:$_hash',
       },
@@ -257,7 +257,7 @@ void main() {
     final assets = [
       {
         'name': 'lm-chat-fork-0.1.1-TC1.apk',
-        'browser_download_url': 'https://github.com/ShorkAlartim/Colib-LMChat/releases/download/v0.1.1-TC1/lm-chat-fork-0.1.1-TC1.apk',
+        'browser_download_url': 'https://github.com/creator-mine/lm-chat/releases/download/v0.1.1-TC1/lm-chat-fork-0.1.1-TC1.apk',
         'size': 123,
         'digest': 'sha256:$_hash',
       },
@@ -278,7 +278,7 @@ void main() {
     final assets = [
       {
         'name': 'lm-chat-fork-c2.apk',
-        'browser_download_url': 'https://github.com/ShorkAlartim/Colib-LMChat/releases/download/v0.1.1-c2/lm-chat-fork-c2.apk',
+        'browser_download_url': 'https://github.com/creator-mine/lm-chat/releases/download/v0.1.1-c2/lm-chat-fork-c2.apk',
         'size': 123,
         'digest': 'sha256:$_hash',
       },
@@ -306,7 +306,7 @@ void main() {
     final assets = [
       {
         'name': 'lm-chat-universal.apk',
-        'browser_download_url': 'https://github.com/ShorkAlartim/Colib-LMChat/releases/download/v0.1.1-FC1/lm-chat-universal.apk',
+        'browser_download_url': 'https://github.com/creator-mine/lm-chat/releases/download/v0.1.1-FC1/lm-chat-universal.apk',
         'size': 123,
         'digest': 'sha256:$_hash',
       },
