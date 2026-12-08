@@ -28,7 +28,7 @@ cd colibri-control
 
 Панель открывается на `http://127.0.0.1:8799/`. Подробности — в
 [`colibri-control/README.md`](colibri-control/README.md) и
-[вики](wiki/Colibri.md).
+[вики](https://github.com/Lumen-Bridge/Lumen-Bridge-App/blob/main/wiki/Colibri.md).
 
 ## Мостик к `lms`
 
@@ -38,7 +38,7 @@ BRIDGE_TOKEN='длинный-случайный-токен' \
 ```
 
 Проверка: `curl http://127.0.0.1:1235/health`. Полная инструкция —
-[вики: мостик](wiki/Bridge.md).
+[вики: мостик](https://github.com/Lumen-Bridge/Lumen-Bridge-App/blob/main/wiki/Bridge.md).
 
 ## Приложение
 
@@ -48,10 +48,10 @@ BRIDGE_TOKEN='длинный-случайный-токен' \
 
 ## Документация
 
-Все страницы лежат в [`wiki/`](wiki) и открываются прямо на GitHub:
-[установка](wiki/Installation.md), [LM Studio](wiki/LM-Studio.md),
-[аккаунты relay](wiki/Accounts.md), [безопасность](wiki/Security.md),
-[сборка](wiki/Building.md).
+Все страницы лежат в [`wiki/`](https://github.com/Lumen-Bridge/Lumen-Bridge-App/tree/main/wiki) и открываются прямо на GitHub:
+[установка](https://github.com/Lumen-Bridge/Lumen-Bridge-App/blob/main/wiki/Installation.md), [LM Studio](https://github.com/Lumen-Bridge/Lumen-Bridge-App/blob/main/wiki/LM-Studio.md),
+[аккаунты relay](https://github.com/Lumen-Bridge/Lumen-Bridge-App/blob/main/wiki/Accounts.md), [безопасность](https://github.com/Lumen-Bridge/Lumen-Bridge-App/blob/main/wiki/Security.md),
+[сборка](https://github.com/Lumen-Bridge/Lumen-Bridge-App/blob/main/wiki/Building.md).
 
 ## Лицензия
 
