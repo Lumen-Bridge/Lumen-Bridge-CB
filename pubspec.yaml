@@ -1,8 +1,8 @@
 name: lm_chat
-description: "Private chat client for LM Studio over the local network."
-homepage: https://github.com/creator-mine/lm-chat
-repository: https://github.com/creator-mine/lm-chat
-issue_tracker: https://github.com/creator-mine/lm-chat/issues
+description: "Private chat client for LM Studio and colibri over the local network."
+homepage: https://github.com/ShorkAlartim/Colib-LMChat
+repository: https://github.com/ShorkAlartim/Colib-LMChat
+issue_tracker: https://github.com/ShorkAlartim/Colib-LMChat/issues
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -19,8 +19,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 2.5.0+5005
-
+version: 2.5.0-FC1+5008
 environment:
   sdk: ^3.13.2
 

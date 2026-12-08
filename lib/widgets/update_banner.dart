@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:package_info_plus/package_info_plus.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../app_state.dart';
+import '../app_version.dart';
 import '../l10n.dart';
 import '../updater.dart';
 import 'markdown_view.dart';
+import 'update_chooser.dart';
 
 UpdateService? readUpdateService(BuildContext context) {
   try {
@@ -68,7 +70,7 @@ class UpdateBanner extends StatelessWidget {
               foregroundColor: scheme.onPrimaryContainer,
               visualDensity: VisualDensity.compact,
             ),
-            onPressed: () => showUpdateSheet(context, info),
+            onPressed: () => showUpdateChooser(context),
             child: Text(L10n.t('Обновить приложение')),
           ),
           IconButton(
@@ -95,11 +97,10 @@ class UpdateSettingsTile extends StatelessWidget {
 
   Future<void> _check(BuildContext context) async {
     final service = context.read<UpdateService>();
-    await service.check();
+    await service.checkAll();
     if (!context.mounted) return;
-    final info = service.available;
-    if (info != null) {
-      await showUpdateSheet(context, info);
+    if (service.releases.isNotEmpty) {
+      await showUpdateChooser(context);
       return;
     }
     ScaffoldMessenger.of(context)
@@ -152,7 +153,7 @@ class UpdateSettingsTile extends StatelessWidget {
                   ? L10n.tf('Доступна версия {version}', {
                       'version': info.version.toString(),
                     })
-                  : L10n.t('Проверить наличие новой версии'),
+                  : L10n.t('Выбрать версию или проверить обновления'),
             ),
             trailing: service.checking
                 ? const SizedBox(
@@ -189,22 +190,10 @@ class _UpdateSheet extends StatelessWidget {
     final service = context.watch<UpdateService>();
     final state = context.read<AppState>();
     final scheme = Theme.of(context).colorScheme;
-    final current = FutureBuilder<PackageInfo>(
-      future: PackageInfo.fromPlatform(),
-      builder: (context, snapshot) {
-        final version = snapshot.data == null
-            ? ''
-            : '${snapshot.data!.version}+${snapshot.data!.buildNumber}';
-        return Text(
-          version.isEmpty
-              ? L10n.tf('Новая версия: {version}', {
-                  'version': info.version.toString(),
-                })
-              : '${L10n.tf('Текущая версия: {version}', {'version': version})}'
-                    '  →  ${info.version}',
-          style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
-        );
-      },
+    final current = Text(
+      '${L10n.tf('Текущая версия: {version}', {'version': appVersionLabel})}'
+      '  →  ${info.version}',
+      style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
     );
 
     return SingleChildScrollView(
@@ -288,31 +277,53 @@ class _UpdateSheet extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: FilledButton.icon(
-                  onPressed: service.installing
-                      ? null
-                      : () async {
-                          try {
-                            await service.install();
-                          } catch (_) {
-                            // The service exposes a readable error below.
-                          }
+                child: service.canInstallHere
+                    ? FilledButton.icon(
+                        onPressed: service.installing
+                            ? null
+                            : () async {
+                                try {
+                                  await service.install();
+                                } catch (_) {
+                                  // The service exposes a readable error below.
+                                }
+                              },
+                        icon: const Icon(Icons.download_rounded, size: 18),
+                        label: Text(
+                          service.installing
+                              ? L10n.t('Установка…')
+                              : L10n.t('Скачать и установить'),
+                        ),
+                      )
+                    : FilledButton.icon(
+                        onPressed: () async {
+                          await Clipboard.setData(
+                            ClipboardData(text: info.htmlUrl.toString()),
+                          );
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                L10n.t('Ссылка на релиз скопирована'),
+                              ),
+                            ),
+                          );
                         },
-                  icon: const Icon(Icons.download_rounded, size: 18),
-                  label: Text(
-                    service.installing
-                        ? L10n.t('Установка…')
-                        : L10n.t('Скачать и установить'),
-                  ),
-                ),
+                        icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                        label: Text(L10n.t('Ссылка на релиз')),
+                      ),
               ),
             ],
           ),
           const SizedBox(height: 12),
           Text(
-            L10n.t(
-              'Файл скачивается с GitHub и проверяется по SHA-256 перед установкой.',
-            ),
+            service.canInstallHere
+                ? L10n.t(
+                    'Файл скачивается с GitHub и проверяется по SHA-256 перед установкой.',
+                  )
+                : L10n.t(
+                    'Автоматическая установка есть только на Android и Windows.',
+                  ),
             style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
           ),
         ],

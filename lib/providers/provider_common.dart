@@ -142,11 +142,14 @@ Map<String, dynamic>? decodeEventPayload(String payload) {
   return null;
 }
 
-List<LmModelInfo> parseModelList(List list) {
+List<LmModelInfo> parseModelList(List list, {bool served = false}) {
   final models = <LmModelInfo>[];
   for (final item in list) {
     if (item is! Map) continue;
-    final info = LmModelInfo.fromJson(Map<String, dynamic>.from(item));
+    final info = LmModelInfo.fromJson(
+      Map<String, dynamic>.from(item),
+      served: served,
+    );
     if (info.key.isNotEmpty) models.add(info);
   }
   models.sort((a, b) {

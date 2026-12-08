@@ -6,6 +6,9 @@
 #ifndef MyAppVersion
 #define MyAppVersion "1.8.0"
 #endif
+#ifndef MyAppVersionNumeric
+#define MyAppVersionNumeric "1.8.0.0"
+#endif
 #define MyAppExeName "LM Chat.exe"
 
 [Setup]
@@ -31,11 +34,11 @@ WizardStyle=modern
 SetupLogging=yes
 CloseApplications=yes
 RestartApplications=no
-VersionInfoVersion={#MyAppVersion}.0
+VersionInfoVersion={#MyAppVersionNumeric}
 VersionInfoCompany=LM Chat Contributors
 VersionInfoDescription={#MyAppName} installer
 VersionInfoProductName={#MyAppName}
-VersionInfoProductVersion={#MyAppVersion}.0
+VersionInfoProductVersion={#MyAppVersionNumeric}
 
 [Languages]
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"

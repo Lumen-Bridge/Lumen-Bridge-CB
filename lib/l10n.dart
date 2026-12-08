@@ -407,6 +407,8 @@ class L10n {
     'JSON Schema. LM Studio превращает её в грамматику для GGUF-моделей.':
         'JSON Schema. LM Studio turns it into a grammar for GGUF models.',
     'GBNF-грамматика. Поддерживается llama.cpp-совместимыми серверами; LM Studio может проигнорировать это поле.': 'GBNF grammar. Supported by llama.cpp-compatible servers; LM Studio may ignore this field.',
+    'JSON Schema. Сервер превращает её в грамматику для GGUF-совместимых моделей, если поддерживает.': 'JSON Schema. The server turns it into a grammar for GGUF-compatible models when supported.',
+    'GBNF-грамматика. Поддерживается llama.cpp-совместимыми серверами; некоторые серверы могут проигнорировать это поле.': 'GBNF grammar. Supported by llama.cpp-compatible servers; some servers may ignore this field.',
     'Пример': 'Example',
     'Введите JSON-схему ответа': 'Enter a response JSON schema',
     'Схема ответа — некорректный JSON': 'The response schema is not valid JSON',
@@ -483,8 +485,25 @@ class L10n {
     'без системного промпта': 'no system prompt',
     'есть системный промпт': 'system prompt set',
     'Подключение к LM Studio': 'Connect to LM Studio',
+    'Подключение к серверу': 'Connect to server',
     'Укажите адрес компьютера в локальной сети.':
         'Enter the address of a computer on your local network.',
+    'LM Studio, colibri или другой OpenAI-совместимый сервер '
+            'в локальной сети.':
+        'LM Studio, colibri or another OpenAI-compatible server on your '
+        'local network.',
+    'http://192.168.1.50:1234 или :8000': 'http://192.168.1.50:1234 or :8000',
+    'LM Studio или colibri': 'LM Studio or colibri',
+    'LM Studio: Developer → Start Server (порт 1234), '
+            'разрешите доступ по локальной сети.\n'
+            'colibri: `coli serve --host 0.0.0.0 --port 8000 '
+            '--api-key ...`.\n'
+            'IP на Ubuntu: hostname -I. Телефон и ПК — в одной Wi-Fi сети.':
+        'LM Studio: Developer → Start Server (port 1234), allow local '
+        'network access.\n'
+        'colibri: `coli serve --host 0.0.0.0 --port 8000 '
+        '--api-key ...`.\n'
+        'IP on Ubuntu: hostname -I. Phone and PC on the same Wi-Fi.',
     'Без облака и аккаунтов': 'No cloud and no accounts',
     'Работает в локальной сети и через Tailscale':
         'Works on a local network and over Tailscale',
@@ -493,6 +512,7 @@ class L10n {
     'Значения применяются к новым сообщениям': 'Values apply to new messages',
     'Сейчас:': 'Now:',
     'Авто': 'Auto',
+    'Авто (определить при подключении)': 'Auto (detect on connect)',
     'Своё': 'Custom',
     'Вкл': 'On',
     'Выкл': 'Off',
@@ -610,13 +630,35 @@ class L10n {
     'Запуск модели по умолчанию': 'Default model launch',
     'Оформление': 'Appearance',
     'Как подключить LM Studio': 'How to connect LM Studio',
+    'Как подключить сервер': 'How to connect a server',
     'Новый сервер': 'New server',
     'Изменить сервер': 'Edit server',
     'Мостик GPU - необязательно': 'GPU bridge — optional',
     'Пока нет ни одного сервера.\nДобавьте адрес LM Studio.':
         'No servers yet.\nAdd the LM Studio address.',
+    'Пока нет ни одного сервера.\n'
+            'Добавьте адрес LM Studio или colibri.':
+        'No servers yet.\nAdd the LM Studio or colibri address.',
+    'На машине с colibri: coli serve --host 0.0.0.0 '
+            '--port 8000 --api-key ... . Адрес в приложении — '
+            'http://IP:8000 (без /v1).':
+        'On the machine with colibri: coli serve --host 0.0.0.0 '
+        '--port 8000 --api-key ... . Use http://IP:8000 in the app '
+        '(without /v1).',
+    'LM Studio: Developer → Start Server. '
+            'Порт по умолчанию — 1234.':
+        'LM Studio: Developer → Start Server. Default port is 1234.',
     'Сервер не вернул ни одной модели.\nЗагрузите модель в LM Studio.':
         'The server returned no models.\nLoad a model in LM Studio.',
+    'colibri не вернул моделей.\n'
+            'Проверьте, что сервер запущен с параметром --model.':
+        'colibri returned no models.\n'
+        'Check that the server was started with --model.',
+    'colibri обслуживает одну модель; модель и контекст '
+            'задаются при запуске `coli serve`.':
+        'colibri serves one model; the model and context are set when '
+        '`coli serve` starts.',
+    'на сервере': 'on the server',
     'Не удалось получить список моделей.': 'Could not fetch the model list.',
     'Очистить историю': 'Clear history',
     'Промпты': 'Prompts',
@@ -719,10 +761,31 @@ class L10n {
     'Обновление LM Chat': 'LM Chat update',
     'Новая версия: {version}': 'New version: {version}',
     'Текущая версия: {version}': 'Current version: {version}',
+    'Выбрать версию или проверить обновления':
+        'Choose a version or check for updates',
+    'Сейчас установлено: {version}': 'Installed: {version}',
+    'Проверить снова': 'Check again',
+    'Все': 'All',
+    'Загружаю релизы…': 'Loading releases…',
+    'Нет доступных релизов для этой платформы.':
+        'No releases available for this platform.',
+    'установлено': 'installed',
+    'откат': 'rollback',
+    'Откатить версию?': 'Roll back?',
+    'Android не разрешает установить более старый versionCode поверх текущего. Если системный установщик откажет, экспортируйте чаты, удалите приложение и установите выбранный APK вручную.': 'Android does not allow installing a lower versionCode over the current one. If the system installer refuses, export your chats, uninstall the app and install the chosen APK manually.',
+    'Попробовать': 'Try',
+    'Страница релиза': 'Release page',
+    'Эта версия установлена': 'This version is installed',
+    'Скачать и попробовать откат': 'Download and try the rollback',
+    'APK форка скачивается с GitHub и проверяется по SHA-256. Официальный universal APK не используется.': 'The fork APK is downloaded from GitHub and checked by SHA-256. The official universal APK is not used.',
     'Заметки к релизу': 'Release notes',
     'Скачивание: {percent}%': 'Downloading: {percent}%',
     'Установка…': 'Installing…',
     'Скачать и установить': 'Download and install',
+    'Ссылка на релиз': 'Release page',
+    'Ссылка на релиз скопирована': 'Release link copied',
+    'Автоматическая установка есть только на Android и Windows.':
+        'Automatic installation is available on Android and Windows only.',
     'Файл скачивается с GitHub и проверяется по SHA-256 перед установкой.': 'The file is downloaded from GitHub and verified with SHA-256 before installation.',
     'Не удалось применить профиль: {error}':
         'Could not apply the profile: {error}',
@@ -1022,6 +1085,110 @@ class L10n {
     'Мостик GPU: {host}': 'GPU bridge: {host}',
     'Подключено. Доступно моделей: {count}':
         'Connected. Models available: {count}',
+    'Тип сервера': 'Server type',
+    'Тип сервера: {value}': 'Server type: {value}',
+    'Авто определяет colibri и LM Studio при подключении.':
+        'Auto detects colibri and LM Studio on connect.',
+    'colibri по умолчанию слушает порт 8000.':
+        'colibri listens on port 8000 by default.',
+    'Локальный запуск — http://127.0.0.1:8000; для '
+            'удалённого colibri — http://IP:8000.':
+        'Local launch uses http://127.0.0.1:8000; for a remote colibri use '
+        'http://IP:8000.',
+    'colibri отвечает': 'colibri is responding',
+    'colibri: {value}': 'colibri: {value}',
+    'Контекст: {value}': 'Context: {value}',
+    'colibri: запустите на сервере `coli serve --host 0.0.0.0 '
+            '--port 8000 --api-key ...`. Модель и контекст задаются '
+            'при запуске, поэтому «Запуск модели» в LM Studio-стиле '
+            'не используется.':
+        'colibri: run `coli serve --host 0.0.0.0 --port 8000 '
+        '--api-key ...` on the server. The model and context are set at '
+        'startup, so the LM Studio-style "Load model" action is not used.',
+    'colibri: модель и контекст задаются при запуске '
+            '`coli serve`. На компьютере его можно запустить из '
+            'панели colibri; с телефона запустите сервер заранее.':
+        'colibri: the model and context are set when `coli serve` starts. '
+        'On a computer you can launch it from the colibri panel; from a '
+        'phone, start the server in advance.',
+    'Команда coli': 'coli command',
+    'Например, `coli`, `/opt/colibri/c/coli` или '
+            '`python3 /opt/colibri/c/coli`.':
+        'For example `coli`, `/opt/colibri/c/coli` or '
+        '`python3 /opt/colibri/c/coli`.',
+    'Каталог моделей': 'Models directory',
+    'Пусто — каталог colibri по умолчанию (~/colibri-models).':
+        'Empty uses colibri’s default directory (~/colibri-models).',
+    'Хост запуска': 'Bind host',
+    'Порт запуска': 'Bind port',
+    'Доп. аргументы coli serve': 'Extra coli serve arguments',
+    'Спрашивать при запуске': 'Ask on startup',
+    'Запуск colibri': 'Start colibri',
+    'Модели не найдены в {dir}. Укажите каталог в настройках сервера.':
+        'No models found in {dir}. Set the models directory in the server '
+        'settings.',
+    'Сервис colibri не запущен. Запустить его сейчас?':
+        'The colibri service is not running. Start it now?',
+    'Спрашивать при следующем запуске': 'Ask on the next launch',
+    'Не сейчас': 'Not now',
+    'Запускаю colibri…': 'Starting colibri…',
+    'colibri запущен': 'colibri is running',
+    'colibri запускается; модель ещё загружается.':
+        'colibri is starting; the model is still loading.',
+    'Не удалось запустить colibri: {error}': 'Could not start colibri: {error}',
+    'При открытии приложения предлагать запустить '
+            '`coli serve`, если сервис ещё не работает.':
+        'Offer to start `coli serve` when the app opens, if the service is '
+        'not running yet.',
+    'Обновить список моделей': 'Refresh model list',
+    'Локальный запуск': 'Local launch',
+    'работает': 'running',
+    'Запустить': 'Start',
+    'Будет запущен coli serve на {url}': 'coli serve will start on {url}',
+    'Лог запуска ({count})': 'Launch log ({count})',
+    'Локальный запуск доступен в приложении для Linux, Windows '
+            'или macOS. С телефона подключитесь к уже запущенному '
+            '`coli serve`.':
+        'Local launch is available in the Linux, Windows and macOS apps. '
+        'From a phone, connect to an already running `coli serve`.',
+    'Сервер удалённый: локальный запуск доступен только для '
+            'адреса 127.0.0.1. Запустите `coli serve` на компьютере с '
+            'colibri.':
+        'This is a remote server: local launch works only for 127.0.0.1. '
+        'Start `coli serve` on the computer running colibri.',
+    'Карта экспертов': 'Expert map',
+    'Карта появится после первого токена MoE-модели. '
+            'У плотных моделей экспертов нет.':
+        'The map appears after the first token of an MoE model. '
+        'Dense models have no experts.',
+    'диск': 'disk',
+    'RAM': 'RAM',
+    'VRAM': 'VRAM',
+    'был активен': 'was active',
+    'Яркость — частота маршрутизации. Всего экспертов: {count}.':
+        'Brightness is routing frequency. Experts total: {count}.',
+    'Движок работает': 'Engine is running',
+    'Ресурсы': 'Resources',
+    'Последние ходы': 'Recent turns',
+    'Потребление': 'Power draw',
+    '{value} Вт': '{value} W',
+    'промпт {prompt} · ответ {completion}':
+        'prompt {prompt} · answer {completion}',
+    'Движок': 'Engine',
+    'Контекст': 'Context',
+    'KV-слоты': 'KV slots',
+    'Лимит ответа': 'Answer limit',
+    'Перезапуски движка': 'Engine restarts',
+    'Модальности': 'Modalities',
+    'GPU': 'GPU',
+    'colibri обслуживает одну модель на процесс. Модель, контекст, '
+            'GPU и KV-слоты задаются при запуске `coli serve`, а не через '
+            'API. Чтобы сменить модель, перезапустите сервер с другим '
+            'параметром --model.':
+        'colibri serves one model per process. The model, context, GPU and '
+        'KV slots are set when `coli serve` starts, not through the API. '
+        'To switch models, restart the server with another --model.',
+    'Адрес сервера': 'Server address',
     'Мостик GPU отвечает': 'GPU bridge is responding',
     'Мостик GPU: {version}': 'GPU bridge: {version}',
     'Мостик GPU: {error}': 'GPU bridge: {error}',
@@ -1057,9 +1224,14 @@ class L10n {
     'Источник лимита': 'Limit source',
     'Часть подсчёта приблизительная: LM Studio не вернула точный usage, либо после последнего ответа появились новые сообщения. Цифры обновятся после следующего ответа.': 'Part of the count is approximate: LM Studio did not return exact usage, or new messages appeared after the last answer. The numbers will update after the next answer.',
     'Занято = системный промпт + все сообщения + последний ответ. Когда остаток закончится, начните новый чат или увеличьте контекст в настройках запуска.': 'Used = system prompt + all messages + the last answer. When the remaining space runs out, start a new chat or increase the context in launch settings.',
+    'Часть подсчёта приблизительная: сервер не вернул точный usage, либо после последнего ответа появились новые сообщения. Цифры обновятся после следующего ответа.': 'Part of the count is approximate: the server did not return exact usage, or new messages appeared after the last answer. The numbers will update after the next answer.',
+    'Занято = системный промпт + все сообщения + последний ответ. Когда остаток закончится, начните новый чат или увеличьте контекст на сервере.': 'Used = system prompt + all messages + the last answer. When the remaining space runs out, start a new chat or increase the context on the server.',
     'LM Studio не вернула точный usage — токены посчитаны приблизительно по символам.': 'LM Studio did not return exact usage — tokens were estimated from characters.',
     'Токены возвращены LM Studio и совпадают с использованием контекста.':
         'Tokens were returned by LM Studio and match context usage.',
+    'Сервер не вернул точный usage — токены посчитаны приблизительно по символам.': 'The server did not return exact usage — tokens were estimated from characters.',
+    'Токены возвращены сервером и совпадают с использованием контекста.':
+        'Tokens were returned by the server and match context usage.',
     'настройки запуска': 'launch settings',
     'загруженная модель': 'loaded model',
     'модель': 'model',

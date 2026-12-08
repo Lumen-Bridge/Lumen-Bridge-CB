@@ -8,7 +8,9 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:pub_semver/pub_semver.dart';
+
+import 'app_version.dart';
+import 'release_version.dart';
 
 class UpdateException implements Exception {
   const UpdateException(this.message);
@@ -29,16 +31,18 @@ class UpdateInfo {
     required this.assetUrl,
     required this.assetSize,
     required this.sha256,
+    this.publishedAt,
   });
 
   final String tag;
-  final Version version;
+  final ReleaseTag version;
   final String notes;
   final Uri htmlUrl;
   final String assetName;
   final Uri assetUrl;
   final int assetSize;
   final String sha256;
+  final DateTime? publishedAt;
 }
 
 /// Checks GitHub Releases and installs a newer APK/installer.
@@ -53,10 +57,16 @@ class UpdateService extends ChangeNotifier {
       _currentVersionOverride = currentVersion,
       _platformOverride = platform;
 
-  static final Uri _latestReleaseUri = Uri.parse(
-    'https://api.github.com/repos/creator-mine/lm-chat/releases/latest',
+  /// Change this for a fork without code edits:
+  /// `flutter build apk --dart-define=LM_CHAT_REPO=owner/repo`.
+  static const String repoSlug = String.fromEnvironment(
+    'LM_CHAT_REPO',
+    defaultValue: 'ShorkAlartim/Colib-LMChat',
   );
-  static const String _userAgent = 'lm-chat-updater';
+  static final Uri _releasesUri = Uri.parse(
+    'https://api.github.com/repos/$repoSlug/releases?per_page=100',
+  );
+  static const String _userAgent = 'colib-lmchat-updater';
   static const MethodChannel _updateChannel = MethodChannel('lm_chat/update');
 
   /// Hard cap for an update asset. A malicious or corrupted release must not
@@ -67,6 +77,12 @@ class UpdateService extends ChangeNotifier {
   static final RegExp _windowsAssetName = RegExp(
     r'^lm-chat-setup-\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?\.exe$',
   );
+  static final RegExp _linuxAssetName = RegExp(
+    r'^lm-chat(?:-[0-9A-Za-z._-]+)?-linux-x64\.tar\.gz$',
+  );
+  static final RegExp _androidForkAsset = RegExp(
+    r'^lm-chat-fork-[0-9A-Za-z._-]+\.apk$',
+  );
 
   final http.Client _client;
   final bool _ownsClient;
@@ -74,6 +90,8 @@ class UpdateService extends ChangeNotifier {
   final String? _platformOverride;
 
   UpdateInfo? available;
+  List<UpdateInfo> releases = const [];
+  ReleaseTag? currentVersion;
   bool checking = false;
   bool installing = false;
   double progress = 0;
@@ -84,8 +102,12 @@ class UpdateService extends ChangeNotifier {
 
   bool get canInstallHere => platform == 'android' || platform == 'windows';
 
-  Future<UpdateInfo?> check() async {
-    if (checking) return available;
+  /// Loads every release that has an asset for this platform.
+  ///
+  /// The newest non-prerelease update becomes [available] for the banner;
+  /// [releases] keeps older versions so the user can pick a rollback.
+  Future<List<UpdateInfo>> checkAll() async {
+    if (checking) return releases;
     checking = true;
     error = null;
     notifyListeners();
@@ -94,9 +116,10 @@ class UpdateService extends ChangeNotifier {
       if (current == null) {
         throw const UpdateException('Не удалось определить версию приложения.');
       }
+      currentVersion = current;
       final response = await _client
           .get(
-            _latestReleaseUri,
+            _releasesUri,
             headers: const {
               'Accept': 'application/vnd.github+json',
               'X-GitHub-Api-Version': '2022-11-28',
@@ -116,29 +139,69 @@ class UpdateService extends ChangeNotifier {
         throw UpdateException('GitHub вернул ошибку ${response.statusCode}.');
       }
       final decoded = jsonDecode(response.body);
-      if (decoded is! Map<String, dynamic>) {
+      if (decoded is! List) {
         throw const UpdateException('Некорректный ответ GitHub.');
       }
-      final latest = parseRelease(
-        decoded,
-        platform: platform,
-        currentVersion: current,
-      );
-      available = latest;
-      return latest;
+      final parsed = <UpdateInfo>[];
+      for (final item in decoded) {
+        if (item is! Map) continue;
+        try {
+          final info = parseRelease(
+            Map<String, dynamic>.from(item),
+            platform: platform,
+            currentVersion: current,
+            includeOlder: true,
+          );
+          if (info != null) parsed.add(info);
+        } on UpdateException {
+          // A broken or incomplete release must not hide the others.
+        }
+      }
+      parsed.sort((a, b) {
+        final left = a.publishedAt;
+        final right = b.publishedAt;
+        if (left != null && right != null) {
+          final byDate = right.compareTo(left);
+          if (byDate != 0) return byDate;
+        } else if (left != null) {
+          return -1;
+        } else if (right != null) {
+          return 1;
+        }
+        return b.version.compareTo(a.version);
+      });
+      releases = List.unmodifiable(parsed);
+      available =
+          parsed
+              .where(
+                (item) => item.version > current && !item.version.isPreRelease,
+              )
+              .firstOrNull ??
+          parsed.where((item) => item.version > current).firstOrNull;
+      return releases;
     } catch (errorValue) {
+      releases = const [];
       available = null;
       error = _humanError(errorValue);
-      return null;
+      return const [];
     } finally {
       checking = false;
       notifyListeners();
     }
   }
 
-  Future<void> install({void Function(double value)? onProgress}) async {
-    final info = available;
-    if (info == null || installing) return;
+  /// The light-weight call used by the automatic check and the banner.
+  Future<UpdateInfo?> check() async {
+    await checkAll();
+    return available;
+  }
+
+  Future<void> install({
+    UpdateInfo? info,
+    void Function(double value)? onProgress,
+  }) async {
+    final target = info ?? available;
+    if (target == null || installing) return;
     installing = true;
     progress = 0;
     error = null;
@@ -157,12 +220,12 @@ class UpdateService extends ChangeNotifier {
       await updateDirectory.create(recursive: true);
       final file = File(
         '${updateDirectory.path}${Platform.pathSeparator}'
-        '${info.assetName.split(RegExp(r'[\\/]')).last}',
+        '${target.assetName.split(RegExp(r'[\\/]')).last}',
       );
-      if (!await _fileMatches(file, info)) {
-        await _download(info, file, onProgress: onProgress);
+      if (!await _fileMatches(file, target)) {
+        await _download(target, file, onProgress: onProgress);
       }
-      if (!await _fileMatches(file, info)) {
+      if (!await _fileMatches(file, target)) {
         throw const UpdateException('Контрольная сумма файла не совпала.');
       }
       if (platform == 'android') {
@@ -193,18 +256,18 @@ class UpdateService extends ChangeNotifier {
     super.dispose();
   }
 
-  Future<Version?> _currentVersion() async {
+  Future<ReleaseTag?> _currentVersion() async {
     final override = _currentVersionOverride;
     if (override != null) {
-      return _tryVersion(override);
+      return ReleaseTag.tryParse(override);
     }
+    // The compiled label carries the channel and update number on every
+    // platform. Fall back to PackageInfo for source builds without it.
+    final label = ReleaseTag.tryParse(appVersionLabel);
+    if (label != null) return label;
     try {
       final info = await PackageInfo.fromPlatform();
-      final raw = info.version.trim();
-      if (raw.isEmpty) return null;
-      if (raw.contains('+')) return _tryVersion(raw);
-      final build = info.buildNumber.trim();
-      return _tryVersion(build.isEmpty ? raw : '$raw+$build');
+      return ReleaseTag.tryParse('${info.version}+${info.buildNumber}');
     } catch (_) {
       return null;
     }
@@ -426,12 +489,13 @@ class UpdateService extends ChangeNotifier {
   static UpdateInfo? parseRelease(
     Map<String, dynamic> release, {
     required String platform,
-    required Version currentVersion,
+    required ReleaseTag currentVersion,
+    bool includeOlder = false,
   }) {
     final tag = (release['tag_name'] as String? ?? '').trim();
-    final versionText = tag.startsWith('v') ? tag.substring(1) : tag;
-    final version = _tryVersion(versionText);
-    if (version == null || version.compareTo(currentVersion) <= 0) {
+    final version = ReleaseTag.tryParse(tag);
+    if (version == null) return null;
+    if (!includeOlder && version.compareTo(currentVersion) <= 0) {
       return null;
     }
     final assets =
@@ -475,6 +539,7 @@ class UpdateService extends ChangeNotifier {
       assetUrl: url,
       assetSize: size,
       sha256: digest.toLowerCase(),
+      publishedAt: DateTime.tryParse(release['published_at'] as String? ?? ''),
     );
   }
 
@@ -482,8 +547,9 @@ class UpdateService extends ChangeNotifier {
     if (name.isEmpty || name.contains('/') || name.contains(r'\')) {
       return false;
     }
-    if (platform == 'android') return name == 'lm-chat-universal.apk';
+    if (platform == 'android') return _androidForkAsset.hasMatch(name);
     if (platform == 'windows') return _windowsAssetName.hasMatch(name);
+    if (platform == 'linux') return _linuxAssetName.hasMatch(name);
     return false;
   }
 
@@ -492,15 +558,23 @@ class UpdateService extends ChangeNotifier {
     String platform,
   ) {
     if (platform == 'android') {
-      return assets.cast<Map<String, dynamic>?>().firstWhere(
-        (asset) => asset?['name'] == 'lm-chat-universal.apk',
-        orElse: () => null,
-      );
+      // The fork is signed with its own key. The official universal APK
+      // cannot update it, so only the fork asset is a valid update.
+      return assets.cast<Map<String, dynamic>?>().firstWhere((asset) {
+        final name = asset?['name'] as String? ?? '';
+        return _androidForkAsset.hasMatch(name);
+      }, orElse: () => null);
     }
     if (platform == 'windows') {
       return assets.cast<Map<String, dynamic>?>().firstWhere((asset) {
         final name = asset?['name'] as String? ?? '';
         return name.startsWith('lm-chat-setup-') && name.endsWith('.exe');
+      }, orElse: () => null);
+    }
+    if (platform == 'linux') {
+      return assets.cast<Map<String, dynamic>?>().firstWhere((asset) {
+        final name = asset?['name'] as String? ?? '';
+        return _linuxAssetName.hasMatch(name);
       }, orElse: () => null);
     }
     return null;
@@ -544,12 +618,4 @@ class _DigestSink implements Sink<Digest> {
 
   @override
   void close() {}
-}
-
-Version? _tryVersion(String value) {
-  try {
-    return Version.parse(value);
-  } catch (_) {
-    return null;
-  }
 }

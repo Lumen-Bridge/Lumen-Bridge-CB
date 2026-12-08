@@ -369,17 +369,56 @@ enum ServerConnectionMode { local, relay, mixed }
 
 /// Wire protocol used to talk to a server.
 ///
-/// LM Studio has a native API (models, loading, MCP); external providers only
-/// expose an OpenAI- or Anthropic-compatible HTTP API.
+/// LM Studio has a native API (models, loading, MCP); colibri exposes an
+/// OpenAI-compatible `/v1` plus its own telemetry; external providers expose an
+/// OpenAI- or Anthropic-compatible HTTP API.
+///
+/// [auto] probes the server on connect (colibri answers `/health` with `arch`,
+/// `scheduler` and `kv_slots`; LM Studio exposes `/api/v1/models`). Until the
+/// probe succeeds it behaves like [lmStudio], so old profiles keep working
+/// while offline.
 enum ServerProtocol {
+  auto,
   lmStudio,
+  colibri,
   openAiChat,
   openAiResponses,
   anthropic;
 
-  bool get isExternal => this != ServerProtocol.lmStudio;
+  /// A remote provider that only speaks a text/image HTTP API.
+  bool get isExternal =>
+      this == openAiChat || this == openAiResponses || this == anthropic;
 
-  bool get usesOpenAi => this == openAiChat || this == openAiResponses;
+  /// Protocols that use an OpenAI-compatible `/v1/chat/completions` request.
+  bool get usesOpenAi =>
+      this == openAiChat || this == openAiResponses || this == colibri;
+}
+
+String serverProtocolLabel(ServerProtocol protocol) => switch (protocol) {
+  ServerProtocol.auto => 'Авто',
+  ServerProtocol.lmStudio => 'LM Studio',
+  ServerProtocol.colibri => 'colibri',
+  ServerProtocol.openAiChat => 'OpenAI-совместимый',
+  ServerProtocol.openAiResponses => 'OpenAI Responses',
+  ServerProtocol.anthropic => 'Anthropic',
+};
+
+/// Reads the wire protocol from JSON. Fork profiles written before the merge
+/// stored a `backend` value; keep them working after the upgrade.
+ServerProtocol _readProtocol(Map<String, dynamic> json) {
+  final name = json['protocol'] as String?;
+  if (name != null) {
+    for (final value in ServerProtocol.values) {
+      if (value.name == name) return value;
+    }
+  }
+  return switch (json['backend'] as String?) {
+    'auto' => ServerProtocol.auto,
+    'lmStudio' => ServerProtocol.lmStudio,
+    'colibri' => ServerProtocol.colibri,
+    'openAiCompatible' => ServerProtocol.openAiChat,
+    _ => ServerProtocol.lmStudio,
+  };
 }
 
 class ServerConfig {
@@ -407,6 +446,13 @@ class ServerConfig {
     this.relayOwner = '',
     this.relayAccessLost = false,
     this.connectionMode = ServerConnectionMode.mixed,
+    this.colibriCommand = 'coli',
+    this.colibriModelsDir = '',
+    this.colibriModel = '',
+    this.colibriHost = '127.0.0.1',
+    this.colibriPort = 8000,
+    this.colibriExtraArgs = '',
+    this.colibriAskOnStart = true,
   });
 
   final String id;
@@ -465,26 +511,127 @@ class ServerConfig {
   /// automatic relay fallback.
   ServerConnectionMode connectionMode;
 
+  /// What the last probe found for a [ServerProtocol.auto] profile. Never
+  /// persisted: it is re-detected after launch and cleared when the address
+  /// changes.
+  ServerProtocol? resolvedProtocol;
+
+  /// The protocol used for this request. Before a successful probe an `auto`
+  /// profile behaves like LM Studio, preserving profiles saved by older
+  /// versions.
+  ServerProtocol get effectiveProtocol {
+    if (protocol != ServerProtocol.auto) return protocol;
+    return resolvedProtocol ?? ServerProtocol.lmStudio;
+  }
+
+  bool get isColibri => effectiveProtocol == ServerProtocol.colibri;
+
+  bool get isLmStudio => effectiveProtocol == ServerProtocol.lmStudio;
+
+  /// Native LM Studio REST calls (`/api/v1/models`, load/unload, MCP).
+  bool get supportsNativeModels => isLmStudio;
+
+  /// LM Studio uses the external `lms_gpu_bridge.py`; colibri's built-in
+  /// proxy exposes the same resumable `/chat` job API on its base URL.
+  bool get supportsBridge => isLmStudio || isColibri;
+
+  bool get supportsLaunchSettings => isLmStudio;
+
+  /// Command used to start a local `coli serve` (desktop only). It may be just
+  /// `coli` from PATH or a full path such as `/opt/colibri/c/coli` or
+  /// `python3 /opt/colibri/c/coli`.
+  String colibriCommand;
+
+  /// Directory scanned for models. Empty means `~/colibri-models`, the folder
+  /// colibri's own setup uses.
+  String colibriModelsDir;
+
+  /// Last selected model path, so the launcher can preselect it.
+  String colibriModel;
+
+  /// Address `coli serve --host` binds to.
+  String colibriHost;
+
+  /// Port `coli serve --port` binds to.
+  int colibriPort;
+
+  /// Extra arguments appended to `coli serve`, e.g. `--kv-slots 4`.
+  String colibriExtraArgs;
+
+  /// Offer to start the local `coli serve` when the app opens.
+  bool colibriAskOnStart;
+
+  /// The address the app should use for a locally launched server: binding to
+  /// 0.0.0.0 or :: is reached through loopback on the same machine.
+  String get colibriClientHost {
+    final host = colibriHost.trim();
+    if (host.isEmpty || host == '0.0.0.0' || host == '::' || host == '[::]') {
+      return '127.0.0.1';
+    }
+    return host;
+  }
+
+  String get colibriBaseUrl {
+    final host = colibriClientHost;
+    final formatted = host.contains(':') && !host.startsWith('[')
+        ? '[$host]'
+        : host;
+    return 'http://$formatted:$colibriPort';
+  }
+
+  /// True when the configured address points at this machine, so a local
+  /// `coli serve` process can own it.
+  bool get hasLoopbackBase {
+    final value = baseUrl.trim();
+    if (value.isEmpty) return true;
+    final uri = Uri.tryParse(value.contains('://') ? value : 'http://$value');
+    final host = uri?.host;
+    return host == null ||
+        host == '127.0.0.1' ||
+        host == 'localhost' ||
+        host == '::1';
+  }
+
+  String get effectiveColibriModelsDir {
+    final home =
+        Platform.environment['HOME'] ??
+        Platform.environment['USERPROFILE'] ??
+        '';
+    final value = colibriModelsDir.trim();
+    if (value.isEmpty) {
+      if (home.isEmpty) return '';
+      return '$home${Platform.pathSeparator}colibri-models';
+    }
+    if (home.isNotEmpty) {
+      if (value == '~') return home;
+      if (value.startsWith('~/') || value.startsWith('~\\')) {
+        return '$home${value.substring(1)}';
+      }
+    }
+    return value;
+  }
+
   /// Runtime choice inside [ServerConnectionMode.mixed]. Never persisted: the
   /// app re-probes the network after launch. `null` means "not probed yet" and
   /// keeps the historical relay-first behaviour until the first check.
   bool? relayActive;
 
-  bool get isExternal => protocol.isExternal;
+  bool get isExternal => effectiveProtocol.isExternal;
 
   /// LM Studio can load and unload models and expose a GPU bridge. External
   /// providers do neither, even if old profile fields still carry addresses.
-  bool get supportsModelManagement => protocol == ServerProtocol.lmStudio;
+  bool get supportsModelManagement => isLmStudio;
 
   /// Tools are executed by LM Studio through its native API. External
   /// protocols currently stream text and images only.
-  bool get supportsMcp => !isExternal;
+  bool get supportsMcp => isLmStudio;
 
   /// Anthropic Messages has no response format field; OpenAI supports JSON
   /// and JSON schema. GBNF is LM Studio/llama.cpp only.
-  bool get supportsStructuredOutput => protocol != ServerProtocol.anthropic;
+  bool get supportsStructuredOutput =>
+      effectiveProtocol != ServerProtocol.anthropic;
 
-  bool get supportsGrammar => protocol == ServerProtocol.lmStudio;
+  bool get supportsGrammar => isLmStudio;
 
   /// A user-facing reason why [format] cannot be sent to this server.
   String? responseFormatError(ResponseFormat format) {
@@ -500,11 +647,11 @@ class ServerConfig {
 
   /// True when the relay is configured well enough to be used.
   bool get relayConfigured =>
-      supportsModelManagement && hasRelay && relayDevice.trim().isNotEmpty;
+      !isExternal && hasRelay && relayDevice.trim().isNotEmpty;
 
   /// True when the current request must go through the relay.
   bool get usesRelay =>
-      supportsModelManagement &&
+      !isExternal &&
       switch (connectionMode) {
         ServerConnectionMode.local => false,
         ServerConnectionMode.relay => relayConfigured,
@@ -602,7 +749,15 @@ class ServerConfig {
   }
 
   /// Bridge address used by the current transport.
-  String get normalizedBridge => usesRelay ? relayBase : lanBridge;
+  ///
+  /// colibri's proxy serves `/chat` on the same address as the API, so an
+  /// empty bridge URL falls back to the base URL for colibri profiles.
+  String get normalizedBridge {
+    if (usesRelay) return relayBase;
+    final configured = lanBridge;
+    if (configured.isNotEmpty) return configured;
+    return isColibri ? lanBase : '';
+  }
 
   /// Token for the bridge. The plugin token is the single source of truth now;
   /// the old bridge-token field is kept only for profiles that still carry it.
@@ -776,7 +931,7 @@ class ServerConfig {
 
   /// Error for the bridge address only.
   String? get bridgeSecurityError {
-    if (!supportsModelManagement) return null;
+    if (!supportsBridge) return null;
     if (usesRelay) return relaySecurityError;
     return _securityErrorFor(normalizedBridge);
   }
@@ -853,13 +1008,22 @@ class ServerConfig {
       'relayPublicKey': relayPublicKey.trim(),
     if (!isExternal && relayAccountId.trim().isNotEmpty)
       'relayAccountId': relayAccountId.trim(),
-    if (!isExternal && relayAccess != 'owner') 'relayAccess': relayAccess,
-    if (!isExternal && relayOwner.trim().isNotEmpty)
-      'relayOwner': relayOwner.trim(),
-    if (!isExternal && relayAccessLost) 'relayAccessLost': true,
-    'connectionMode': isExternal
-        ? ServerConnectionMode.local.name
-        : connectionMode.name,
+    if (relayAccess != 'owner') 'relayAccess': relayAccess,
+    if (relayOwner.trim().isNotEmpty) 'relayOwner': relayOwner.trim(),
+    if (relayAccessLost) 'relayAccessLost': true,
+    'connectionMode': connectionMode.name,
+    if (protocol != ServerProtocol.lmStudio) 'protocol': protocol.name,
+    if (colibriCommand.trim().isNotEmpty && colibriCommand != 'coli')
+      'colibriCommand': colibriCommand.trim(),
+    if (colibriModelsDir.trim().isNotEmpty)
+      'colibriModelsDir': colibriModelsDir.trim(),
+    if (colibriModel.trim().isNotEmpty) 'colibriModel': colibriModel.trim(),
+    if (colibriHost.trim().isNotEmpty && colibriHost != '127.0.0.1')
+      'colibriHost': colibriHost.trim(),
+    if (colibriPort != 8000) 'colibriPort': colibriPort,
+    if (colibriExtraArgs.trim().isNotEmpty)
+      'colibriExtraArgs': colibriExtraArgs.trim(),
+    if (!colibriAskOnStart) 'colibriAskOnStart': false,
   };
 
   factory ServerConfig.fromJson(Map<String, dynamic> json) {
@@ -872,11 +1036,8 @@ class ServerConfig {
           ? ServerConnectionMode.mixed
           : ServerConnectionMode.local,
     );
-    final protocolName = json['protocol'] as String?;
-    final protocol = ServerProtocol.values.firstWhere(
-      (value) => value.name == protocolName,
-      orElse: () => ServerProtocol.lmStudio,
-    );
+    final protocol = _readProtocol(json);
+    final colibriPort = (json['colibriPort'] as num?)?.toInt() ?? 8000;
     return ServerConfig(
       id: json['id'] as String? ?? newId(),
       name: json['name'] as String? ?? 'LM Studio',
@@ -902,34 +1063,54 @@ class ServerConfig {
       relayOwner: json['relayOwner'] as String? ?? '',
       relayAccessLost: json['relayAccessLost'] as bool? ?? false,
       connectionMode: mode,
+      colibriCommand: json['colibriCommand'] as String? ?? 'coli',
+      colibriModelsDir: json['colibriModelsDir'] as String? ?? '',
+      colibriModel: json['colibriModel'] as String? ?? '',
+      colibriHost: json['colibriHost'] as String? ?? '127.0.0.1',
+      colibriPort: colibriPort >= 1 && colibriPort <= 65535
+          ? colibriPort
+          : 8000,
+      colibriExtraArgs: json['colibriExtraArgs'] as String? ?? '',
+      colibriAskOnStart: json['colibriAskOnStart'] as bool? ?? true,
     );
   }
 
-  ServerConfig clone() => ServerConfig(
-    id: id,
-    name: name,
-    baseUrl: baseUrl,
-    protocol: protocol,
-    defaultModel: defaultModel,
-    apiKey: apiKey,
-    bridgeUrl: bridgeUrl,
-    bridgeToken: bridgeToken,
-    chatViaBridge: chatViaBridge,
-    mcpEnabled: mcpEnabled,
-    mcpIntegrationId: mcpIntegrationId,
-    pluginUrl: pluginUrl,
-    pluginToken: pluginToken,
-    relayUrl: relayUrl,
-    relayDevice: relayDevice,
-    relayToken: relayToken,
-    relayE2e: relayE2e,
-    relayPublicKey: relayPublicKey,
-    relayAccountId: relayAccountId,
-    relayAccess: relayAccess,
-    relayOwner: relayOwner,
-    relayAccessLost: relayAccessLost,
-    connectionMode: connectionMode,
-  );
+  ServerConfig clone() {
+    final copy = ServerConfig(
+      id: id,
+      name: name,
+      baseUrl: baseUrl,
+      protocol: protocol,
+      defaultModel: defaultModel,
+      apiKey: apiKey,
+      bridgeUrl: bridgeUrl,
+      bridgeToken: bridgeToken,
+      chatViaBridge: chatViaBridge,
+      mcpEnabled: mcpEnabled,
+      mcpIntegrationId: mcpIntegrationId,
+      pluginUrl: pluginUrl,
+      pluginToken: pluginToken,
+      relayUrl: relayUrl,
+      relayDevice: relayDevice,
+      relayToken: relayToken,
+      relayE2e: relayE2e,
+      relayPublicKey: relayPublicKey,
+      relayAccountId: relayAccountId,
+      relayAccess: relayAccess,
+      relayOwner: relayOwner,
+      relayAccessLost: relayAccessLost,
+      connectionMode: connectionMode,
+      colibriCommand: colibriCommand,
+      colibriModelsDir: colibriModelsDir,
+      colibriModel: colibriModel,
+      colibriHost: colibriHost,
+      colibriPort: colibriPort,
+      colibriExtraArgs: colibriExtraArgs,
+      colibriAskOnStart: colibriAskOnStart,
+    );
+    copy.resolvedProtocol = resolvedProtocol;
+    return copy;
+  }
 }
 
 /// A relay account saved on this device. The refresh token lives in the
@@ -1036,11 +1217,14 @@ class LmModelInfo {
     this.quantization,
     this.vision = false,
     this.loadedInstances = const [],
+    this.served = false,
+    this.ownedBy,
+    this.capabilities = const [],
   });
 
   final String key;
   final String displayName;
-  final String type; // llm | embedding | decision
+  final String type; // llm | embedding | decision | image
   final int? maxContextLength;
   final int? sizeBytes;
   final String? parameters;
@@ -1048,17 +1232,40 @@ class LmModelInfo {
   final bool vision;
   final List<LoadedInstance> loadedInstances;
 
+  /// True for a backend that serves exactly one already-loaded model, such as
+  /// colibri: there is no separate load/unload step.
+  final bool served;
+
+  /// `owned_by` from an OpenAI-compatible `/v1/models` entry.
+  final String? ownedBy;
+
+  /// Capability names (`chat`, `systemone`, `image_generation`, ...).
+  final List<String> capabilities;
+
   // OpenAI-compatible endpoints omit `type`; Anthropic returns "model".
-  bool get isLlm => type == 'llm' || type.isEmpty || type == 'model';
-  bool get isLoaded => loadedInstances.isNotEmpty;
+  bool get isLlm => type == 'llm' || type.isEmpty || type == 'model' || served;
+
+  bool get isLoaded => served || loadedInstances.isNotEmpty;
   LoadedInstance? get instance =>
       loadedInstances.isEmpty ? null : loadedInstances.first;
 
-  factory LmModelInfo.fromJson(Map<String, dynamic> json) {
+  factory LmModelInfo.fromJson(
+    Map<String, dynamic> json, {
+    bool served = false,
+  }) {
     final key = (json['key'] ?? json['id'] ?? '').toString();
-    final capabilities = json['capabilities'] is Map
-        ? Map<String, dynamic>.from(json['capabilities'] as Map)
+    final rawCapabilities = json['capabilities'];
+    final capabilityMap = rawCapabilities is Map
+        ? Map<String, dynamic>.from(rawCapabilities)
         : const <String, dynamic>{};
+    final capabilityList = rawCapabilities is List
+        ? rawCapabilities.map((value) => value.toString()).toList()
+        : const <String>[];
+    final modalities = json['input_modalities'] is List
+        ? (json['input_modalities'] as List)
+              .map((value) => value.toString())
+              .toList()
+        : const <String>[];
     final quantization = json['quantization'] is Map
         ? Map<String, dynamic>.from(json['quantization'] as Map)
         : null;
@@ -1071,16 +1278,37 @@ class LmModelInfo {
         }
       }
     }
+    final context =
+        (json['max_context_length'] as num?)?.toInt() ??
+        (json['context_length'] as num?)?.toInt() ??
+        (json['max_model_len'] as num?)?.toInt();
+    final type =
+        (json['type'] ??
+                (capabilityList.contains('chat')
+                    ? 'llm'
+                    : capabilityList.contains('decision')
+                    ? 'decision'
+                    : capabilityList.contains('image_generation')
+                    ? 'image'
+                    : 'llm'))
+            .toString();
     return LmModelInfo(
       key: key,
-      displayName: (json['display_name'] ?? json['id'] ?? key).toString(),
-      type: (json['type'] ?? 'llm').toString(),
-      maxContextLength: (json['max_context_length'] as num?)?.toInt(),
+      displayName: (json['display_name'] ?? json['name'] ?? json['id'] ?? key)
+          .toString(),
+      type: type,
+      maxContextLength: context,
       sizeBytes: (json['size_bytes'] as num?)?.toInt(),
-      parameters: json['params_string']?.toString(),
+      parameters: (json['params_string'] ?? json['parameters'])?.toString(),
       quantization: quantization?['name']?.toString(),
-      vision: capabilities['vision'] == true,
+      vision:
+          capabilityMap['vision'] == true ||
+          capabilityList.contains('vision') ||
+          modalities.contains('image'),
       loadedInstances: loaded,
+      served: served,
+      ownedBy: json['owned_by']?.toString(),
+      capabilities: capabilityList,
     );
   }
 }
@@ -1331,7 +1559,9 @@ class ResponseFormat {
   ///
   /// Invalid configurations return null: callers must check
   /// [validationError] before starting a generation.
-  Map<String, dynamic>? requestFields() {
+  Map<String, dynamic>? requestFields({
+    ServerProtocol protocol = ServerProtocol.lmStudio,
+  }) {
     switch (mode) {
       case ResponseFormatMode.text:
         return null;
@@ -1364,6 +1594,13 @@ class ResponseFormat {
       case ResponseFormatMode.grammar:
         final value = grammar.trim();
         if (value.isEmpty) return null;
+        // llama.cpp and LM Studio take a top-level `grammar`; colibri takes
+        // GBNF through the OpenAI-compatible `response_format` object.
+        if (protocol == ServerProtocol.colibri) {
+          return {
+            'response_format': {'type': 'gbnf', 'grammar': value},
+          };
+        }
         return {'grammar': value};
     }
   }

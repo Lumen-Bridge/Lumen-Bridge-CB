@@ -33,7 +33,13 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
   late final TextEditingController _relayDevice;
   late final TextEditingController _relayToken;
   late final TextEditingController _relayPublicKey;
+  late final TextEditingController _colibriCommand;
+  late final TextEditingController _colibriModelsDir;
+  late final TextEditingController _colibriHost;
+  late final TextEditingController _colibriPort;
+  late final TextEditingController _colibriExtraArgs;
   late ServerConnectionMode _mode;
+  late bool _colibriAskOnStart;
   late bool _relayE2e;
 
   /// Bridge address stored with the server. When the bridge is enabled from
@@ -81,6 +87,22 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
     _relayPublicKey = TextEditingController(
       text: widget.server?.relayPublicKey ?? '',
     );
+    _colibriCommand = TextEditingController(
+      text: existing?.colibriCommand ?? 'coli',
+    );
+    _colibriModelsDir = TextEditingController(
+      text: existing?.colibriModelsDir ?? '',
+    );
+    _colibriHost = TextEditingController(
+      text: existing?.colibriHost ?? '127.0.0.1',
+    );
+    _colibriPort = TextEditingController(
+      text: '${existing?.colibriPort ?? 8000}',
+    );
+    _colibriExtraArgs = TextEditingController(
+      text: existing?.colibriExtraArgs ?? '',
+    );
+    _colibriAskOnStart = existing?.colibriAskOnStart ?? true;
   }
 
   @override
@@ -95,12 +117,28 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
     _relayDevice.dispose();
     _relayToken.dispose();
     _relayPublicKey.dispose();
+    _colibriCommand.dispose();
+    _colibriModelsDir.dispose();
+    _colibriHost.dispose();
+    _colibriPort.dispose();
+    _colibriExtraArgs.dispose();
     super.dispose();
   }
 
   bool get _external => _protocol.isExternal;
 
   bool get _relayEnabled => !_external && _mode != ServerConnectionMode.local;
+
+  bool get _colibri => _protocol == ServerProtocol.colibri;
+
+  /// LM Studio-only sections (bridge, plugin, MCP) are meaningless for colibri
+  /// and for an external provider.
+  bool get _hideLmStudio => _external || _colibri;
+
+  int get _colibriPortValue {
+    final value = int.tryParse(_colibriPort.text.trim());
+    return value == null || value < 1 || value > 65535 ? 8000 : value;
+  }
 
   void _setProtocol(ServerProtocol protocol) {
     setState(() {
@@ -109,6 +147,12 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
       _testOk = false;
       if (protocol.isExternal) {
         _mode = ServerConnectionMode.local;
+        _bridgeEnabled = false;
+        _bridgeAddress = '';
+        _bridgeError = null;
+        _chatViaBridge = false;
+        _mcpEnabled = false;
+      } else if (protocol == ServerProtocol.colibri) {
         _bridgeEnabled = false;
         _bridgeAddress = '';
         _bridgeError = null;
@@ -218,18 +262,20 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
 
   ServerConfig _build() => ServerConfig(
     id: widget.server?.id ?? newId(),
-    name: _name.text.trim().isEmpty ? 'LM Studio' : _name.text.trim(),
+    name: _name.text.trim().isEmpty
+        ? (_colibri ? 'colibri' : 'LM Studio')
+        : _name.text.trim(),
     baseUrl: _url.text.trim(),
     protocol: _protocol,
     defaultModel: _defaultModel.text.trim(),
     apiKey: _key.text.trim(),
-    bridgeUrl: _external ? '' : _effectiveBridgeUrl,
-    chatViaBridge: _external ? false : _chatViaBridge,
-    mcpEnabled: _external ? false : _mcpEnabled,
+    bridgeUrl: _hideLmStudio ? '' : _effectiveBridgeUrl,
+    chatViaBridge: _hideLmStudio ? false : _chatViaBridge,
+    mcpEnabled: _hideLmStudio ? false : _mcpEnabled,
     mcpIntegrationId: _mcpIntegration.text.trim().isEmpty
         ? ServerConfig.defaultMcpIntegrationId
         : _mcpIntegration.text.trim(),
-    pluginToken: _external ? '' : _pluginToken.text.trim(),
+    pluginToken: _hideLmStudio ? '' : _pluginToken.text.trim(),
     relayUrl: _external ? '' : _relayUrl.text.trim(),
     relayDevice: _external ? '' : _relayDevice.text.trim(),
     relayToken: _external ? '' : _relayToken.text.trim(),
@@ -237,6 +283,17 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
     relayPublicKey: _external ? '' : _relayPublicKey.text.trim(),
     relayAccountId: _external ? '' : (widget.server?.relayAccountId ?? ''),
     connectionMode: _external ? ServerConnectionMode.local : _mode,
+    colibriCommand: _colibriCommand.text.trim().isEmpty
+        ? 'coli'
+        : _colibriCommand.text.trim(),
+    colibriModelsDir: _colibriModelsDir.text.trim(),
+    colibriModel: widget.server?.colibriModel ?? '',
+    colibriHost: _colibriHost.text.trim().isEmpty
+        ? '127.0.0.1'
+        : _colibriHost.text.trim(),
+    colibriPort: _colibriPortValue,
+    colibriExtraArgs: _colibriExtraArgs.text.trim(),
+    colibriAskOnStart: _colibriAskOnStart,
   );
 
   void _save() {
@@ -478,42 +535,44 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
             ),
             const SizedBox(height: 12),
             if (!_external) ...[
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Плагин lm-computer — токен для плагина и моста',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: scheme.onSurfaceVariant,
+              if (!_colibri) ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Плагин lm-computer — токен для плагина и моста',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _pluginToken,
-                obscureText: true,
-                decoration: InputDecoration(
-                  labelText: L10n.t('Токен плагина'),
-                  helperText: _accountLinked
-                      ? L10n.t(
-                          'Для relay-профиля не требуется: агент подставляет '
-                          'токен плагина на сервере. Заполните только для '
-                          'прямых запросов к плагину по LAN.',
-                        )
-                      : _derivedPluginUrl.isEmpty
-                      ? L10n.t(
-                          'Из ~/.config/lm-computer/token.txt. '
-                          'Сначала укажите адрес сервера.',
-                        )
-                      : L10n.tf(
-                          'Из ~/.config/lm-computer/token.txt. Общий для плагина '
-                          'и моста. Адрес: {url}',
-                          {'url': _derivedPluginUrl},
-                        ),
-                  helperMaxLines: 3,
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _pluginToken,
+                  obscureText: true,
+                  decoration: InputDecoration(
+                    labelText: L10n.t('Токен плагина'),
+                    helperText: _accountLinked
+                        ? L10n.t(
+                            'Для relay-профиля не требуется: агент подставляет '
+                            'токен плагина на сервере. Заполните только для '
+                            'прямых запросов к плагину по LAN.',
+                          )
+                        : _derivedPluginUrl.isEmpty
+                        ? L10n.t(
+                            'Из ~/.config/lm-computer/token.txt. '
+                            'Сначала укажите адрес сервера.',
+                          )
+                        : L10n.tf(
+                            'Из ~/.config/lm-computer/token.txt. Общий для плагина '
+                            'и моста. Адрес: {url}',
+                            {'url': _derivedPluginUrl},
+                          ),
+                    helperMaxLines: 3,
+                  ),
                 ),
-              ),
+              ],
               const SizedBox(height: 16),
               Align(
                 alignment: Alignment.centerLeft,
@@ -657,152 +716,258 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
                   ),
               ],
               const SizedBox(height: 16),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Мост GPU — необязательно',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: scheme.onSurfaceVariant,
+              if (!_colibri) ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Мост GPU — необязательно',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  if (_bridgeEnabled)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 7,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scheme.primary.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.check_circle_rounded,
-                            size: 16,
-                            color: scheme.primary,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            L10n.t('Мост включён'),
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    if (_bridgeEnabled)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: scheme.primary.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.check_circle_rounded,
+                              size: 16,
                               color: scheme.primary,
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 6),
+                            Text(
+                              L10n.t('Мост включён'),
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: scheme.primary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      OutlinedButton.icon(
+                        onPressed: _toggleBridge,
+                        icon: const Icon(
+                          Icons.power_settings_new_rounded,
+                          size: 18,
+                        ),
+                        label: Text(L10n.t('Включить мост')),
                       ),
-                    )
-                  else
-                    OutlinedButton.icon(
-                      onPressed: _toggleBridge,
-                      icon: const Icon(
-                        Icons.power_settings_new_rounded,
-                        size: 18,
+                    if (_bridgeEnabled)
+                      TextButton(
+                        onPressed: _toggleBridge,
+                        child: Text(L10n.t('Отключить')),
                       ),
-                      label: Text(L10n.t('Включить мост')),
+                  ],
+                ),
+                if (_bridgeEnabled)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      L10n.tf('Адрес моста: {url}', {
+                        'url': _effectiveBridgeUrl,
+                      }),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
-                  if (_bridgeEnabled)
-                    TextButton(
-                      onPressed: _toggleBridge,
-                      child: Text(L10n.t('Отключить')),
+                  ),
+                if (_bridgeError != null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        _bridgeError!,
+                        style: TextStyle(fontSize: 11.5, color: scheme.error),
+                      ),
                     ),
-                ],
-              ),
-              if (_bridgeEnabled)
+                  ),
+                const SizedBox(height: 4),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    L10n.tf('Адрес моста: {url}', {'url': _effectiveBridgeUrl}),
+                    L10n.t('Мост использует токен плагина выше.'),
                     style: TextStyle(
                       fontSize: 11.5,
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
                 ),
-              if (_bridgeError != null)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      _bridgeError!,
-                      style: TextStyle(fontSize: 11.5, color: scheme.error),
+                if (_bridgeEnabled)
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: _chatViaBridge,
+                    onChanged: (value) =>
+                        setState(() => _chatViaBridge = value),
+                    title: const Text('Чат через мост'),
+                    subtitle: const Text(
+                      'Ответ готовится на сервере и не обрывается в фоне. '
+                      'Нужен обновлённый lms_gpu_bridge.py.',
+                    ),
+                  ),
+                const Divider(height: 24),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _mcpEnabled,
+                  onChanged: (value) => setState(() => _mcpEnabled = value),
+                  title: Text(L10n.t('MCP-инструменты')),
+                  subtitle: Text(
+                    L10n.t(
+                      'Модель вызывает инструменты плагина (файлы, команды). '
+                      'Нужен LM Studio 0.4+, API-токен, разрешение на серверы '
+                      'из mcp.json и запись lm-computer в mcp.json. Нативного '
+                      'плагина в Integrations для API недостаточно. Чат через '
+                      'мост и структурированный вывод при этом не используются.',
                     ),
                   ),
                 ),
-              const SizedBox(height: 4),
-              Align(
-                alignment: Alignment.centerLeft,
+                if (_mcpEnabled) ...[
+                  TextField(
+                    controller: _mcpIntegration,
+                    decoration: InputDecoration(
+                      labelText: L10n.t('ID интеграции'),
+                      helperText: L10n.t(
+                        'mcp/lm-computer — сервер из mcp.json, нужен для API. '
+                        'lmchat/lm-computer работает только в самом LM Studio.',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      L10n.t(
+                        'Инструменты выполняет LM Studio, приложение только '
+                        'показывает ответ.',
+                      ),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ],
+            if (_colibri) ...[
+              const SizedBox(height: 16),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: scheme.primary.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: scheme.primary.withValues(alpha: 0.25),
+                  ),
+                ),
                 child: Text(
-                  L10n.t('Мост использует токен плагина выше.'),
+                  L10n.t(
+                    'colibri: модель и контекст задаются при запуске '
+                    '`coli serve`. На компьютере его можно запустить из '
+                    'панели colibri; с телефона запустите сервер заранее.',
+                  ),
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 12,
+                    height: 1.45,
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
               ),
-              if (_bridgeEnabled)
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: _chatViaBridge,
-                  onChanged: (value) => setState(() => _chatViaBridge = value),
-                  title: const Text('Чат через мост'),
-                  subtitle: const Text(
-                    'Ответ готовится на сервере и не обрывается в фоне. '
-                    'Нужен обновлённый lms_gpu_bridge.py.',
-                  ),
-                ),
-              const Divider(height: 24),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                value: _mcpEnabled,
-                onChanged: (value) => setState(() => _mcpEnabled = value),
-                title: Text(L10n.t('MCP-инструменты')),
-                subtitle: Text(
-                  L10n.t(
-                    'Модель вызывает инструменты плагина (файлы, команды). '
-                    'Нужен LM Studio 0.4+, API-токен, разрешение на серверы '
-                    'из mcp.json и запись lm-computer в mcp.json. Нативного '
-                    'плагина в Integrations для API недостаточно. Чат через '
-                    'мост и структурированный вывод при этом не используются.',
+              const SizedBox(height: 12),
+              TextField(
+                controller: _colibriCommand,
+                autocorrect: false,
+                decoration: InputDecoration(
+                  labelText: L10n.t('Команда coli'),
+                  hintText: 'coli',
+                  helperText: L10n.t(
+                    'Например, `coli`, `/opt/colibri/c/coli` или '
+                    '`python3 /opt/colibri/c/coli`.',
                   ),
                 ),
               ),
-              if (_mcpEnabled) ...[
-                TextField(
-                  controller: _mcpIntegration,
-                  decoration: InputDecoration(
-                    labelText: L10n.t('ID интеграции'),
-                    helperText: L10n.t(
-                      'mcp/lm-computer — сервер из mcp.json, нужен для API. '
-                      'lmchat/lm-computer работает только в самом LM Studio.',
-                    ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _colibriModelsDir,
+                autocorrect: false,
+                decoration: InputDecoration(
+                  labelText: L10n.t('Каталог моделей'),
+                  hintText: '~/colibri-models',
+                  helperText: L10n.t(
+                    'Пусто — каталог colibri по умолчанию (~/colibri-models).',
                   ),
                 ),
-                const SizedBox(height: 6),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    L10n.t(
-                      'Инструменты выполняет LM Studio, приложение только '
-                      'показывает ответ.',
-                    ),
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: scheme.onSurfaceVariant,
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: TextField(
+                      controller: _colibriHost,
+                      autocorrect: false,
+                      decoration: InputDecoration(
+                        labelText: L10n.t('Хост запуска'),
+                        hintText: '127.0.0.1',
+                      ),
                     ),
                   ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 2,
+                    child: TextField(
+                      controller: _colibriPort,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: L10n.t('Порт запуска'),
+                        hintText: '8000',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _colibriExtraArgs,
+                autocorrect: false,
+                decoration: InputDecoration(
+                  labelText: L10n.t('Доп. аргументы coli serve'),
+                  hintText: '--kv-slots 4',
                 ),
-              ],
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _colibriAskOnStart,
+                onChanged: (value) =>
+                    setState(() => _colibriAskOnStart = value),
+                title: Text(L10n.t('Спрашивать при запуске')),
+                subtitle: Text(
+                  L10n.t(
+                    'При открытии приложения предлагать запустить '
+                    '`coli serve`, если сервис ещё не работает.',
+                  ),
+                ),
+              ),
             ],
             const SizedBox(height: 4),
             Align(

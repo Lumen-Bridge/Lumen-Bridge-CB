@@ -404,8 +404,8 @@ class _ParamsSheetState extends State<_ParamsSheet> {
                 children: [
                   Expanded(
                     child: Text(
-                      'JSON Schema. LM Studio превращает её в грамматику '
-                      'для GGUF-моделей.',
+                      'JSON Schema. Сервер превращает её в грамматику для '
+                      'GGUF-совместимых моделей, если поддерживает.',
                       style: TextStyle(
                         fontSize: 12,
                         color: scheme.onSurfaceVariant,
@@ -449,7 +449,7 @@ class _ParamsSheetState extends State<_ParamsSheet> {
               const SizedBox(height: 8),
               Text(
                 'GBNF-грамматика. Поддерживается llama.cpp-совместимыми '
-                'серверами; LM Studio может проигнорировать это поле.',
+                'серверами; некоторые серверы могут проигнорировать это поле.',
                 style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
               ),
               const SizedBox(height: 4),

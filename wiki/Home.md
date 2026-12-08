@@ -1,27 +1,33 @@
-# LM Chat
+# Colib-LMChat
 
-Клиент для **LM Studio** и внешних **OpenAI/Anthropic-совместимых API** на
-Android и Windows. Модель LM Studio работает на вашем компьютере, а приложение
-общается с ней по локальной сети или через relay. Внешние провайдеры
-подключаются напрямую по HTTPS с вашим API-ключом.
+Форк **LM Chat** с поддержкой **colibri**: клиент для LM Studio, colibri,
+внешних OpenAI/Anthropic-совместимых API на Android, Windows и Linux. Модель
+работает на вашем компьютере или у провайдера, а приложение общается с ней по
+локальной сети или HTTPS — без облака и без аккаунтов.
 
-- Репозиторий: <https://github.com/creator-mine/lm-chat>
+Версии: `v2.5.0-FC1` = база `2.5.0`, вид `F` (функция), часть `C`
+(Colibri), номер `1`. Виды: `T` техническое, `S` безопасность, `H` hotfix,
+`P` pre-release, `F` функция. Части: `C` Colibri, `R` relay,
+`L` LM Computer/MCP, `B` Bridge. Подробнее — в
+[Updating](https://github.com/ShorkAlartim/Colib-LMChat/wiki/Updating).
+
+- Репозиторий: <https://github.com/ShorkAlartim/Colib-LMChat>
 - Плагин доступа модели к компьютеру: <https://github.com/creator-mine/lm-computer>
-- Полный список возможностей: [README](https://github.com/creator-mine/lm-chat#readme)
+- Полный список возможностей: [README](https://github.com/ShorkAlartim/Colib-LMChat#readme)
 
 ## Быстрый старт
 
 | Шаг | Что сделать |
 |---|---|
-| 1 | В LM Studio: **Developer → Start Server**, включить **Serve on Local Network** |
-| 2 | Установить приложение: APK на Android или установщик на Windows — см. [Installation](https://github.com/creator-mine/lm-chat/wiki/Installation) |
-| 3 | Ввести адрес сервера, например `http://192.168.1.50:1234` — без `/v1` |
+| 1 | LM Studio: **Developer → Start Server** и **Serve on Local Network**. colibri: `coli serve --host 0.0.0.0 --port 8000 --api-key ...` |
+| 2 | Установить приложение: APK на Android, установщик на Windows или сборка для Linux — см. [Installation](https://github.com/ShorkAlartim/Colib-LMChat/wiki/Installation) |
+| 3 | Ввести адрес сервера: `http://192.168.1.50:1234` для LM Studio или `http://192.168.1.50:8000` для colibri — без `/v1` |
 | 4 | Если в LM Studio включена авторизация, вставить API-токен |
 | 5 | Нажать «Проверить подключение», выбрать модель и писать |
 
-Для LM Studio телефон и компьютер должны быть в одной сети. HTTP разрешён
-только для локальных адресов; для внешнего endpoint нужен HTTPS или Tailscale
-(см. [Security](https://github.com/creator-mine/lm-chat/wiki/Security)).
+Телефон и компьютер должны быть в одной сети. HTTP разрешён только для
+локальных адресов; для внешнего endpoint нужен HTTPS или Tailscale
+(см. [Security](Security)).
 
 Для OpenAI или Anthropic в «Серверах и настройках» выберите пресет или
 протокол, укажите адрес API и ключ. ID модели можно ввести вручную, если
@@ -31,26 +37,31 @@ Android и Windows. Модель LM Studio работает на вашем ко
 
 | Страница | О чём |
 |---|---|
-| [Installation](https://github.com/creator-mine/lm-chat/wiki/Installation) | Установка на Android и Windows, первый запуск, где лежат данные |
-| [Updating](https://github.com/creator-mine/lm-chat/wiki/Updating) | Как обновить приложение и почему обновление иногда не ставится |
-| [LM-Studio](https://github.com/creator-mine/lm-chat/wiki/LM-Studio) | Настройка сервера LM Studio, контекст, GPU, headless |
-| [Bridge](https://github.com/creator-mine/lm-chat/wiki/Bridge) | Мостик к `lms`: принудительный оффлоад, генерация в фоне |
-| [Аккаунты relay](https://github.com/creator-mine/lm-chat/wiki/Accounts) | Вход, привязка сервера, автозапуск агента, группы серверов |
-| [FAQ](https://github.com/creator-mine/lm-chat/wiki/FAQ) | Короткие ответы: «как обновить плагин», «почему не на 100% GPU» и т. п. |
-| [Troubleshooting](https://github.com/creator-mine/lm-chat/wiki/Troubleshooting) | Что проверить, если нет связи, обрывается ответ, не ставится обновление |
-| [Security](https://github.com/creator-mine/lm-chat/wiki/Security) | Модель безопасности, токены, cleartext HTTP, проверка обновлений |
-| [Building](https://github.com/creator-mine/lm-chat/wiki/Building) | Сборка APK и EXE, подпись, чек-лист релиза |
+| [Installation](Installation) | Установка на Android и Windows, первый запуск, где лежат данные |
+| [Updating](Updating) | Как обновить приложение и почему обновление иногда не ставится |
+| [LM-Studio](LM-Studio) | Настройка сервера LM Studio, контекст, GPU, headless |
+| [colibri](Colibri) | Подключение, локальный запуск, телеметрия, отличия от LM Studio |
+| [Bridge](Bridge) | Мостик к `lms`: принудительный оффлоад, генерация в фоне |
+| [Аккаунты relay](Accounts) | Вход, привязка сервера, автозапуск агента, группы серверов |
+| [FAQ](FAQ) | Короткие ответы: «как обновить плагин», «почему не на 100% GPU» и т. п. |
+| [Troubleshooting](Troubleshooting) | Что проверить, если нет связи, обрывается ответ, не ставится обновление |
+| [Security](Security) | Модель безопасности, токены, cleartext HTTP, проверка обновлений |
+| [Building](Building) | Сборка APK и EXE, подпись, чек-лист релиза |
 
 ## Версии и совместимость
 
-- Приложение: Flutter 3.47+, Android 7.0+ (API 24), Windows 10/11 x64.
+- Приложение: Flutter 3.47+, Android 7.0+ (API 24), Windows 10/11 x64,
+  Linux x64.
 - LM Studio 0.4+ — нативные методы `/api/v1/*`; на более старых версиях
   приложение откатывается к `/v1/models` и JIT-загрузке.
+- colibri — OpenAI-совместимый `/v1`; одна модель на процесс, контекст и GPU
+  задаются при `coli serve`. На компьютере доступен локальный запуск из
+  приложения.
 - Внешние API: OpenAI Chat Completions, OpenAI Responses и Anthropic Messages.
   Контекст, TTL, GPU и MCP к ним не применяются.
 - Плагин `lm-computer` необязателен: без него чат работает, но модель не
   получает доступ к компьютеру.
 
 Страницы этой вики хранятся в репозитории в каталоге
-[`wiki/`](https://github.com/creator-mine/lm-chat/tree/main/wiki) — правки удобнее
+[`wiki/`](https://github.com/ShorkAlartim/Colib-LMChat/tree/main/wiki) — правки удобнее
 делать там, а затем публиковать в вики.

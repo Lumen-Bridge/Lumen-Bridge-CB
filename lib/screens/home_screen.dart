@@ -13,6 +13,7 @@ import '../models.dart';
 import '../theme.dart';
 import '../voice_input.dart';
 import '../widgets/chat_drawer.dart';
+import '../widgets/colibri_panel.dart';
 import '../widgets/context_indicator.dart';
 import '../widgets/generation_stats_sheet.dart';
 import '../widgets/import_preview_sheet.dart';
@@ -38,6 +39,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   final _chatListKey = GlobalKey<ChatListState>();
   bool _showScrollButton = false;
+  bool _colibriStartPrompted = false;
   late final bool _shortcutsEnabled =
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.windows ||
@@ -74,11 +76,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _appState = context.read<AppState>();
     _appState!.addListener(_onAppStateChanged);
     _draftChatId = _appState!.activeChat?.id;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        context.read<AppState>().start();
-        unawaited(_maybeCheckUpdates());
-      }
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await context.read<AppState>().start();
+      if (!mounted) return;
+      unawaited(_maybePromptColibriStart());
+      unawaited(_maybeCheckUpdates());
     });
   }
 
@@ -95,6 +98,121 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (service == null) return;
     await service.check();
     if (mounted) state.markUpdateChecked();
+  }
+
+  /// Offers to start a local colibri service once per app launch. The server
+  /// profile remembers whether the user disabled the question.
+  Future<void> _maybePromptColibriStart() async {
+    if (_colibriStartPrompted) return;
+    _colibriStartPrompted = true;
+    final state = context.read<AppState>();
+    if (!mounted || !state.colibriSupportsLocalLaunch || state.isDisconnected) {
+      return;
+    }
+    final server = state.startupColibriServer;
+    if (server == null || state.isColibriRunning(server)) return;
+    if (await state.isColibriReachable(server)) return;
+    if (!mounted) return;
+    await state.scanColibriModels(server);
+    if (!mounted) return;
+    final models = state.colibriLocalModelsFor(server);
+    var selected = server.colibriModel;
+    if (models.isNotEmpty && !models.any((m) => m.path == selected)) {
+      selected = models.first.path;
+    }
+    var askAgain = server.colibriAskOnStart;
+    final start = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: Text(L10n.t('Запуск colibri')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                models.isEmpty
+                    ? L10n.tf(
+                        'Модели не найдены в {dir}. Укажите каталог в '
+                        'настройках сервера.',
+                        {'dir': server.effectiveColibriModelsDir},
+                      )
+                    : L10n.t(
+                        'Сервис colibri не запущен. Запустить его сейчас?',
+                      ),
+              ),
+              if (models.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  key: ValueKey(selected),
+                  initialValue: selected,
+                  isExpanded: true,
+                  decoration: InputDecoration(labelText: L10n.t('Модель')),
+                  items: [
+                    for (final model in models)
+                      DropdownMenuItem(
+                        value: model.path,
+                        child: Text(
+                          model.displayName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (value) =>
+                      setDialogState(() => selected = value ?? selected),
+                ),
+              ],
+              const SizedBox(height: 4),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: askAgain,
+                onChanged: (value) => setDialogState(() => askAgain = value),
+                title: Text(L10n.t('Спрашивать при следующем запуске')),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(L10n.t('Не сейчас')),
+            ),
+            if (models.isNotEmpty)
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: Text(L10n.t('Запустить')),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    state.setColibriAskOnStart(server, askAgain);
+    if (start != true || models.isEmpty) return;
+    final model = models.firstWhere(
+      (item) => item.path == selected,
+      orElse: () => models.first,
+    );
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
+      SnackBar(content: Text(L10n.t('Запускаю colibri…'))),
+    );
+    final result = await state.launchColibriModel(server, model);
+    if (!mounted) return;
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          result.ok
+              ? result.ready
+                    ? L10n.t('colibri запущен')
+                    : L10n.t('colibri запускается; модель ещё загружается.')
+              : L10n.tf('Не удалось запустить colibri: {error}', {
+                  'error': result.error ?? L10n.t('ошибка'),
+                }),
+        ),
+      ),
+    );
   }
 
   /// Windows/Linux/macOS shortcuts: new chat, search, settings and stop.
@@ -914,6 +1032,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     final wide = MediaQuery.sizeOf(context).width >= 960;
     final compact = AppDensity.isCompact(context);
+    final chatServer = state.serverById(chat?.serverId) ?? state.activeServer;
 
     final appBar = _selectionMode && chat != null
         ? _selectionAppBar(state, chat, _selectedMessages(chat))
@@ -997,6 +1116,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ],
                   ),
             actions: [
+              if (chatServer?.isColibri == true)
+                IconButton(
+                  onPressed: () =>
+                      showColibriPanel(context, server: chatServer),
+                  icon: const Icon(Icons.hub_rounded, size: 21),
+                  tooltip: 'colibri',
+                ),
               IconButton(
                 onPressed: () => showChatParams(context),
                 icon: const Icon(Icons.tune_rounded, size: 21),

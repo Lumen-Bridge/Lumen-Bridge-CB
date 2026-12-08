@@ -14,6 +14,11 @@ if (-not $versionLine) {
 }
 $version = $versionLine.Matches[0].Groups[1].Value.Trim().Split('+')[0]
 
+# The tag may be 0.1.1-r1; Windows version info needs four numeric parts.
+$numericParts = (($version -split '-')[0] -split '\.')
+while ($numericParts.Count -lt 3) { $numericParts += '0' }
+$numericVersion = (($numericParts[0..2] -join '.') + '.0')
+
 $publisher = $env:LMCHAT_WINDOWS_PUBLISHER
 if ($env:LMCHAT_SIGN_CERT -and [string]::IsNullOrWhiteSpace($publisher)) {
     throw 'Set LMCHAT_WINDOWS_PUBLISHER so the updater can pin the signing publisher.'
@@ -40,7 +45,7 @@ if (-not $iscc) {
 }
 
 Write-Host "Inno Setup: $iscc"
-& $iscc "/DMyAppVersion=$version" 'installer\lm_chat.iss'
+& $iscc "/DMyAppVersion=$version" "/DMyAppVersionNumeric=$numericVersion" 'installer\lm_chat.iss'
 if ($LASTEXITCODE -ne 0) {
     throw 'Installer build failed'
 }

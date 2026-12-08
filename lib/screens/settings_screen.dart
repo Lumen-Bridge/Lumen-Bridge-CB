@@ -10,6 +10,7 @@ import '../l10n_text.dart';
 import '../models.dart';
 import '../server_share.dart';
 import '../theme.dart';
+import '../widgets/colibri_panel.dart';
 import '../widgets/model_picker.dart';
 import '../widgets/model_settings_sheet.dart';
 import '../widgets/params_sheet.dart';
@@ -92,7 +93,8 @@ class SettingsScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 8),
                         const Text(
-                          'Пока нет ни одного сервера.\nДобавьте адрес LM Studio.',
+                          'Пока нет ни одного сервера.\n'
+                          'Добавьте адрес LM Studio или colibri.',
                           textAlign: TextAlign.center,
                         ),
                       ],
@@ -519,7 +521,7 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 14),
-              const _SectionHeader(title: 'Как подключить LM Studio'),
+              const _SectionHeader(title: 'Как подключить сервер'),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
@@ -527,8 +529,14 @@ class SettingsScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _Step(
+                        'colibri',
+                        'На машине с colibri: coli serve --host 0.0.0.0 '
+                            '--port 8000 --api-key ... . Адрес в приложении — '
+                            'http://IP:8000 (без /v1).',
+                      ),
+                      _Step(
                         '1',
-                        'Откройте LM Studio → Developer → Start Server. '
+                        'LM Studio: Developer → Start Server. '
                             'Порт по умолчанию — 1234.',
                       ),
                       _Step(
@@ -1123,7 +1131,9 @@ class _ServerTile extends StatelessWidget {
         child: Row(
           children: [
             Icon(switch (server.protocol) {
+              ServerProtocol.auto => Icons.auto_awesome_rounded,
               ServerProtocol.lmStudio => Icons.dns_rounded,
+              ServerProtocol.colibri => Icons.memory_rounded,
               ServerProtocol.openAiChat ||
               ServerProtocol.openAiResponses => Icons.smart_toy_outlined,
               ServerProtocol.anthropic => Icons.psychology_outlined,
@@ -1283,6 +1293,8 @@ class _ServerTile extends StatelessWidget {
                     _disconnect(context);
                   case 'test':
                     await _test(context);
+                  case 'colibri':
+                    await showColibriPanel(context, server: server);
                   case 'transport':
                     state.setTransport(server, relay: !server.usesRelay);
                   case 'edit':
@@ -1329,6 +1341,8 @@ class _ServerTile extends StatelessWidget {
                   ),
                 ),
                 const PopupMenuItem(value: 'test', child: Text('Проверить')),
+                if (server.effectiveProtocol == ServerProtocol.colibri)
+                  const PopupMenuItem(value: 'colibri', child: Text('colibri')),
                 if (server.connectionMode == ServerConnectionMode.mixed &&
                     server.relayConfigured)
                   PopupMenuItem(
@@ -1351,7 +1365,9 @@ class _ServerTile extends StatelessWidget {
 }
 
 String _protocolShortLabel(ServerProtocol protocol) => switch (protocol) {
+  ServerProtocol.auto => 'Авто',
   ServerProtocol.lmStudio => 'LM Studio',
+  ServerProtocol.colibri => 'colibri',
   ServerProtocol.openAiChat => 'OpenAI',
   ServerProtocol.openAiResponses => 'OpenAI Responses',
   ServerProtocol.anthropic => 'Anthropic',

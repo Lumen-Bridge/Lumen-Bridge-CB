@@ -215,6 +215,18 @@ extension AppStateTransfer on AppState {
                 relayUrl: server.relayUrl,
                 relayDevice: server.relayDevice,
                 relayToken: server.relayToken,
+                relayAccountId: server.relayAccountId,
+                relayAccess: server.relayAccess,
+                relayOwner: server.relayOwner,
+                connectionMode: server.connectionMode,
+                protocol: server.protocol,
+                colibriCommand: server.colibriCommand,
+                colibriModelsDir: server.colibriModelsDir,
+                colibriModel: server.colibriModel,
+                colibriHost: server.colibriHost,
+                colibriPort: server.colibriPort,
+                colibriExtraArgs: server.colibriExtraArgs,
+                colibriAskOnStart: server.colibriAskOnStart,
               )
             : server;
         newServers.add(target);
@@ -789,6 +801,14 @@ extension AppStateTransfer on AppState {
                     pluginUrl: incoming.pluginUrl,
                     relayUrl: incoming.relayUrl,
                     relayDevice: incoming.relayDevice,
+                    protocol: incoming.protocol,
+                    colibriCommand: incoming.colibriCommand,
+                    colibriModelsDir: incoming.colibriModelsDir,
+                    colibriModel: incoming.colibriModel,
+                    colibriHost: incoming.colibriHost,
+                    colibriPort: incoming.colibriPort,
+                    colibriExtraArgs: incoming.colibriExtraArgs,
+                    colibriAskOnStart: incoming.colibriAskOnStart,
                   )
                 : incoming.clone();
             data.servers.add(target);
@@ -800,6 +820,37 @@ extension AppStateTransfer on AppState {
           var changed = false;
           if (existing.name != incoming.name) {
             existing.name = incoming.name;
+            changed = true;
+          }
+          if (existing.protocol != incoming.protocol) {
+            existing.protocol = incoming.protocol;
+            existing.resolvedProtocol = null;
+            changed = true;
+          }
+          if (existing.colibriCommand != incoming.colibriCommand) {
+            existing.colibriCommand = incoming.colibriCommand;
+            changed = true;
+          }
+          if (existing.colibriModelsDir != incoming.colibriModelsDir) {
+            existing.colibriModelsDir = incoming.colibriModelsDir;
+            changed = true;
+          }
+          if (existing.colibriModel != incoming.colibriModel) {
+            existing.colibriModel = incoming.colibriModel;
+            changed = true;
+          }
+          if (existing.colibriHost != incoming.colibriHost ||
+              existing.colibriPort != incoming.colibriPort) {
+            existing.colibriHost = incoming.colibriHost;
+            existing.colibriPort = incoming.colibriPort;
+            changed = true;
+          }
+          if (existing.colibriExtraArgs != incoming.colibriExtraArgs) {
+            existing.colibriExtraArgs = incoming.colibriExtraArgs;
+            changed = true;
+          }
+          if (existing.colibriAskOnStart != incoming.colibriAskOnStart) {
+            existing.colibriAskOnStart = incoming.colibriAskOnStart;
             changed = true;
           }
           if (existing.baseUrl != incoming.baseUrl) {

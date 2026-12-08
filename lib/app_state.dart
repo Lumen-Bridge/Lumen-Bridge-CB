@@ -11,6 +11,8 @@ import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
 import 'app_log.dart';
+import 'colibri.dart';
+import 'colibri_launcher.dart';
 import 'custom_font.dart';
 import 'export_options.dart';
 import 'format_utils.dart';
@@ -200,6 +202,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   final HistoryStore _store;
   late final SettingsStore _settings;
   final ModelCatalog _catalog = ModelCatalog();
+  final ColibriLauncher _colibriLauncher = ColibriLauncher();
+  final Map<String, List<ColibriLocalModel>> _colibriLocalModels = {};
+  final Map<String, String?> _colibriModelsErrors = {};
+  final Set<String> _colibriScanningServers = {};
 
   /// Signature of the launch settings last applied through the GPU bridge,
   /// keyed by server and model. Avoids reloading on every message.
@@ -420,8 +426,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// Returns null while the context limit is unknown.
   ContextUsage? contextUsage(ChatSession chat) {
     final info = modelInfo(chat.serverId, chat.model);
-    final managesModel =
-        serverById(chat.serverId)?.supportsModelManagement ?? true;
+    final server = serverById(chat.serverId);
+    final managesModel = server?.supportsModelManagement ?? true;
+    // colibri's context is fixed by `coli serve`; a launch-preset value left
+    // over from LM Studio must not override it.
     final configured = managesModel ? chat.launch.contextLength : null;
     int? limit;
     var source = 'модель';
@@ -741,6 +749,12 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   void updateServer(ServerConfig server) {
     final index = data.servers.indexWhere((s) => s.id == server.id);
+    if (index != -1) {
+      final previous = data.servers[index];
+      if (previous.baseUrl.trim() != server.baseUrl.trim()) {
+        server.resolvedProtocol = null;
+      }
+    }
     if (index == -1) {
       data.servers.add(server);
     } else {
@@ -1189,11 +1203,31 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   String transportName(ServerConfig server) =>
       server.usesRelay ? 'relay' : 'LAN';
 
+  /// Resolves [ServerProtocol.auto] once per launch. A failed probe leaves the
+  /// previous assumption in place, so an offline profile still opens.
+  Future<void> _detectProtocolIfNeeded(ServerConfig server) async {
+    if (server.protocol != ServerProtocol.auto ||
+        server.resolvedProtocol != null) {
+      return;
+    }
+    final detected = await _client.detectProtocol(server);
+    if (detected == null) return;
+    server.resolvedProtocol = detected;
+    AppLog.instance.info(
+      'Определён тип сервера',
+      detail: '${server.name}: ${detected.name}',
+    );
+    notifyListeners();
+  }
+
   Future<ModelFetchResult> refreshModels(ServerConfig server) async {
     if (!server.isExternal && server.relayAccountId.isNotEmpty) {
       await ensureRelayToken(server);
     }
-    if (!server.isExternal) await resolveTransport(server);
+    if (!server.isExternal) {
+      await resolveTransport(server);
+      await _detectProtocolIfNeeded(server);
+    }
     Object? lastError;
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
@@ -1296,6 +1330,158 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     );
     notifyListeners();
     return ModelFetchResult(error: message);
+  }
+
+  /// colibri's native telemetry, used by the server card and the chat panel.
+  Future<ColibriHealth> colibriHealth(ServerConfig server) async {
+    await resolveTransport(server);
+    return _client.fetchColibriHealth(server);
+  }
+
+  Future<ColibriExperts> colibriExperts(
+    ServerConfig server, {
+    int? since,
+  }) async {
+    await resolveTransport(server);
+    return _client.fetchColibriExperts(server, since: since);
+  }
+
+  Future<ColibriProfile> colibriProfile(ServerConfig server) async {
+    await resolveTransport(server);
+    return _client.fetchColibriProfile(server);
+  }
+
+  Future<ColibriPower> colibriPower(ServerConfig server) async {
+    await resolveTransport(server);
+    return _client.fetchColibriPower(server);
+  }
+
+  // ---------------------------------------------------- colibri local launch
+
+  bool get colibriSupportsLocalLaunch => ColibriLauncher.supportsLocalLaunch;
+
+  /// A local colibri profile that asked to be offered at startup, if any.
+  ServerConfig? get startupColibriServer {
+    bool candidate(ServerConfig server) =>
+        server.hasLoopbackBase &&
+        server.colibriAskOnStart &&
+        (server.isColibri ||
+            (server.protocol == ServerProtocol.auto &&
+                server.colibriModel.isNotEmpty));
+    final active = activeServer;
+    if (active != null && candidate(active)) return active;
+    for (final server in data.servers) {
+      if (candidate(server)) return server;
+    }
+    return null;
+  }
+
+  Future<bool> isColibriReachable(ServerConfig server) async {
+    try {
+      return await _client.probeLocal(server);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  List<ColibriLocalModel> colibriLocalModelsFor(ServerConfig server) =>
+      _colibriLocalModels[server.id] ?? const [];
+
+  String? colibriModelsErrorFor(ServerConfig server) =>
+      _colibriModelsErrors[server.id];
+
+  bool colibriScanningFor(ServerConfig server) =>
+      _colibriScanningServers.contains(server.id);
+
+  bool isColibriRunning(ServerConfig server) =>
+      _colibriLauncher.isRunning(server.id);
+
+  List<String> colibriLogs(ServerConfig server) =>
+      _colibriLauncher.logsFor(server.id);
+
+  Future<void> scanColibriModels(ServerConfig server) async {
+    if (_colibriScanningServers.contains(server.id)) return;
+    _colibriScanningServers.add(server.id);
+    _colibriModelsErrors[server.id] = null;
+    notifyListeners();
+    try {
+      final directory = server.effectiveColibriModelsDir;
+      if (directory.isEmpty) {
+        _colibriModelsErrors[server.id] = 'Не задан каталог моделей colibri.';
+        _colibriLocalModels[server.id] = const [];
+      } else {
+        final models = await _colibriLauncher.listModels(directory);
+        _colibriLocalModels[server.id] = models;
+        if (models.isEmpty) {
+          _colibriModelsErrors[server.id] =
+              'В каталоге нет моделей colibri: $directory';
+        } else if (server.colibriModel.isEmpty ||
+            !models.any((m) => m.path == server.colibriModel)) {
+          server.colibriModel = models.first.path;
+          _scheduleSave();
+        }
+      }
+    } catch (error) {
+      _colibriModelsErrors[server.id] = '$error';
+      _colibriLocalModels[server.id] = const [];
+    } finally {
+      _colibriScanningServers.remove(server.id);
+      notifyListeners();
+    }
+  }
+
+  void selectColibriModel(ServerConfig server, ColibriLocalModel model) {
+    server.colibriModel = model.path;
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  void setColibriAskOnStart(ServerConfig server, bool value) {
+    if (server.colibriAskOnStart == value) return;
+    server.colibriAskOnStart = value;
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  Future<ColibriLaunchResult> launchColibriModel(
+    ServerConfig server,
+    ColibriLocalModel model,
+  ) async {
+    server.colibriModel = model.path;
+    if (server.colibriPort < 1 || server.colibriPort > 65535) {
+      server.colibriPort = 8000;
+    }
+    if (server.colibriHost.trim().isEmpty) {
+      server.colibriHost = '127.0.0.1';
+    }
+    _scheduleSave();
+    notifyListeners();
+    final result = await _colibriLauncher.start(
+      server: server,
+      model: model,
+      onChanged: notifyListeners,
+    );
+    if (result.ok) {
+      server.protocol = ServerProtocol.colibri;
+      server.resolvedProtocol = ServerProtocol.colibri;
+      server.baseUrl = result.baseUrl ?? server.colibriBaseUrl;
+      _catalog.remove(server.id);
+      _scheduleSave();
+      notifyListeners();
+      if (result.ready) {
+        await refreshModels(server);
+      } else {
+        statusMessage =
+            'colibri запускается; модель ещё загружается. Проверьте логи.';
+        notifyListeners();
+      }
+    }
+    return result;
+  }
+
+  Future<void> stopColibri(ServerConfig server) async {
+    await _colibriLauncher.stop(server, onChanged: notifyListeners);
+    notifyListeners();
   }
 
   /// Re-checks the active server after the user taps "Повторить".
@@ -1990,6 +2176,21 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       await ensureRelayToken(server);
     }
     await resolveTransport(server);
+    await _detectProtocolIfNeeded(server);
+    if (!server.supportsNativeModels) {
+      // colibri and generic OpenAI servers have no load/unload endpoint: the
+      // model is selected when the server starts. Refresh the list so the
+      // header and context indicator stay current, then let the chat proceed.
+      try {
+        final infos = await _client.fetchModelsInfo(server);
+        _catalog.set(server.id, infos);
+      } catch (_) {
+        // The chat request itself will report an unreachable or unauthorised
+        // server with a better message than this best-effort refresh.
+      }
+      notifyListeners();
+      return;
+    }
     try {
       final infos = await _client.fetchModelsInfo(server);
       _catalog.set(server.id, infos);
@@ -2101,8 +2302,17 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       await ensureRelayToken(server);
     }
     await resolveTransport(server);
+    await _detectProtocolIfNeeded(server);
     if (chat.model.isEmpty) {
       return const LaunchApplyResult(error: 'Сначала выберите модель');
+    }
+    if (!server.supportsLaunchSettings) {
+      return LaunchApplyResult(
+        error: server.isColibri
+            ? 'colibri задаёт модель и контекст при запуске `coli serve`; '
+                  'перезапустите сервер с нужными параметрами.'
+            : 'Этот сервер не поддерживает загрузку моделей через API.',
+      );
     }
     try {
       final infos = await _client.fetchModelsInfo(server);
@@ -2185,6 +2395,13 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     final server = serverById(chat.serverId) ?? activeServer;
     if (server == null) return 'Сервер не найден';
     if (chat.model.isEmpty) return 'Модель не выбрана';
+    await resolveTransport(server);
+    await _detectProtocolIfNeeded(server);
+    if (!server.supportsNativeModels) {
+      return server.isColibri
+          ? 'colibri обслуживает модель постоянно; выгрузки через API нет.'
+          : 'Этот сервер не поддерживает выгрузку моделей через API.';
+    }
     try {
       final infos = await _client.fetchModelsInfo(server);
       _catalog.set(server.id, infos);
@@ -2618,6 +2835,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     int? serverElapsedMs;
     var retryTransport = false;
     var retryAuth = false;
+    var willRetry = false;
 
     try {
       if (chat.launch.loadOnDemand) {
@@ -2638,6 +2856,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         final toolCall = chunk.toolCall;
         if (toolCall != null) {
           applyToolCallEvent(placeholder.toolCalls, toolCall);
+          _scheduleSave();
+        }
+        if (chunk.notice != null) {
+          placeholder.notice = chunk.notice;
+          statusMessage = chunk.notice;
           _scheduleSave();
         }
         if (placeholder.firstTokenMs == null &&
@@ -2682,17 +2905,23 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         }
         if (retryAuth) {
           // The access token was refreshed; retry below.
+          willRetry = true;
         } else if (allowTransportRetry &&
             producedNothing &&
-            error is! ApiException &&
-            server.connectionMode == ServerConnectionMode.mixed &&
-            server.relayConfigured) {
-          // The LAN route dropped before the first token. Flip to the other
-          // transport and retry once; the text stays empty, so this is safe.
+            error is! ApiException) {
+          // The connection dropped before the first token. In mixed mode flip
+          // to the other transport; otherwise give the network one short
+          // second chance. The answer is still empty, so a retry cannot
+          // duplicate visible text.
           retryTransport = true;
-          server.relayActive = !(server.relayActive ?? true);
-          _transportCheckedAt[server.id] = DateTime.now();
+          willRetry = true;
+          if (server.connectionMode == ServerConnectionMode.mixed &&
+              server.relayConfigured) {
+            server.relayActive = !(server.relayActive ?? true);
+            _transportCheckedAt[server.id] = DateTime.now();
+          }
           placeholder.error = null;
+          statusMessage = 'Соединение прервалось, повторяю…';
         } else {
           placeholder.error = error is ApiException
               ? error.message
@@ -2720,7 +2949,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
           addedContent.trim().isEmpty &&
           addedReasoning.trim().isEmpty &&
           placeholder.toolCalls.length == toolsBefore;
-      if (placeholder.error == null && producedNothing) {
+      if (willRetry) {
+        // The request below starts from the same empty placeholder.
+      } else if (placeholder.error == null && producedNothing) {
         if (isContinuation) {
           statusMessage = aborted
               ? 'Продолжение остановлено'
@@ -2796,6 +3027,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if ((retryTransport || retryAuth) && !_generation.isAborted(chat.id)) {
       placeholder.error = null;
       placeholder.streaming = false;
+      if (retryTransport) {
+        notifyListeners();
+        await Future<void>.delayed(const Duration(seconds: 2));
+      }
       await _generate(
         chat: chat,
         server: server,

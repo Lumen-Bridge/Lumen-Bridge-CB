@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import 'api_exception.dart';
 import 'chat_chunks.dart';
+import 'colibri.dart';
 import 'e2e.dart';
 import 'l10n.dart';
 import 'models.dart';
@@ -129,7 +130,7 @@ class LmClient {
     if (base.isEmpty) return false;
     final headers = <String, String>{};
     final key = server.apiKey.trim();
-    if (server.protocol == ServerProtocol.anthropic) {
+    if (server.effectiveProtocol == ServerProtocol.anthropic) {
       headers['anthropic-version'] = _anthropicVersion;
       if (key.isNotEmpty) headers['x-api-key'] = key;
     } else if (key.isNotEmpty) {
@@ -214,7 +215,11 @@ class LmClient {
   Map<String, String> _bridgeHeaders(ServerConfig server) {
     final headers = <String, String>{'Content-Type': 'application/json'};
     headers.addAll(server.relayHeaders);
-    final token = server.effectiveBridgeToken;
+    // colibri's proxy uses the server API token for /chat; LM Studio's
+    // separate bridge uses the plugin token.
+    final token = server.isColibri
+        ? server.apiKey.trim()
+        : server.effectiveBridgeToken;
     if (token.isNotEmpty) {
       headers['Authorization'] = 'Bearer $token';
     }
@@ -233,7 +238,7 @@ class LmClient {
     final response = await _clientFor(server)
         .get(server.bridgeUri('health'), headers: _bridgeHeaders(server))
         .timeout(const Duration(seconds: 10));
-    final decoded = _decodeBridge(response.body);
+    final decoded = _decodeBridge(_bodyText(response));
     if (response.statusCode == 200 && decoded['ok'] == true) {
       final version = decoded['lms']?.toString();
       final apiVersion = (decoded['api'] as num?)?.toInt();
@@ -276,7 +281,7 @@ class LmClient {
           body: jsonEncode(body),
         )
         .timeout(const Duration(minutes: 15));
-    final decoded = _decodeBridge(response.body);
+    final decoded = _decodeBridge(_bodyText(response));
     if (response.statusCode != 200 || decoded['ok'] == false) {
       throw ApiException(_bridgeError(response, decoded));
     }
@@ -300,7 +305,7 @@ class LmClient {
           body: jsonEncode(body),
         )
         .timeout(const Duration(minutes: 2));
-    final decoded = _decodeBridge(response.body);
+    final decoded = _decodeBridge(_bodyText(response));
     if (response.statusCode != 200 || decoded['ok'] == false) {
       throw ApiException(_bridgeError(response, decoded));
     }
@@ -327,7 +332,7 @@ class LmClient {
           body: jsonEncode(body),
         )
         .timeout(const Duration(minutes: 2));
-    final decoded = _decodeBridge(response.body);
+    final decoded = _decodeBridge(_bodyText(response));
     if (response.statusCode != 200 || decoded['ok'] == false) {
       return BridgeEstimateResult(error: _bridgeError(response, decoded));
     }
@@ -359,7 +364,7 @@ class LmClient {
     }
     final error = decoded['error'];
     if (error is String && error.trim().isNotEmpty) return error.trim();
-    var detail = response.body.trim();
+    var detail = _bodyText(response).trim();
     if (detail.length > 300) detail = '${detail.substring(0, 300)}…';
     return 'Ошибка мостика ${response.statusCode}'
         '${detail.isEmpty ? '' : ': $detail'}';
@@ -370,11 +375,12 @@ class LmClient {
   /// on older LM Studio builds.
   Future<List<LmModelInfo>> fetchModelsInfo(ServerConfig server) async {
     _ensureBaseSafe(server);
-    if (server.protocol == ServerProtocol.anthropic) {
+    final protocol = server.effectiveProtocol;
+    if (protocol == ServerProtocol.anthropic) {
       return _fetchAnthropicModels(server);
     }
-    if (server.protocol.usesOpenAi) {
-      return _fetchOpenAiModels(server);
+    if (protocol.usesOpenAi) {
+      return _fetchOpenAiModels(server, served: server.isColibri);
     }
     final response = await _clientFor(server)
         .get(server.apiV1('models'), headers: _headers(server))
@@ -403,9 +409,13 @@ class LmClient {
     return _parseModels(list);
   }
 
-  List<LmModelInfo> _parseModels(List list) => parseModelList(list);
+  List<LmModelInfo> _parseModels(List list, {bool served = false}) =>
+      parseModelList(list, served: served);
 
-  Future<List<LmModelInfo>> _fetchOpenAiModels(ServerConfig server) async {
+  Future<List<LmModelInfo>> _fetchOpenAiModels(
+    ServerConfig server, {
+    bool served = false,
+  }) async {
     final response = await _clientFor(server)
         .get(server.modelsUri, headers: _headers(server))
         .timeout(const Duration(seconds: 20));
@@ -414,7 +424,7 @@ class LmClient {
         _httpError(
           response.statusCode,
           response.body,
-          protocol: server.protocol,
+          protocol: server.effectiveProtocol,
         ),
         statusCode: response.statusCode,
       );
@@ -424,7 +434,7 @@ class LmClient {
     if (list is! List) {
       throw ApiException(L10n.t('Неожиданный ответ от сервера моделей'));
     }
-    return _parseModels(list);
+    return _parseModels(list, served: served);
   }
 
   Future<List<LmModelInfo>> _fetchAnthropicModels(ServerConfig server) async {
@@ -439,7 +449,7 @@ class LmClient {
         _httpError(
           response.statusCode,
           response.body,
-          protocol: server.protocol,
+          protocol: server.effectiveProtocol,
         ),
         statusCode: response.statusCode,
       );
@@ -458,6 +468,164 @@ class LmClient {
     } catch (_) {
       throw ApiException(L10n.t('Сервер вернул некорректный JSON'));
     }
+  }
+
+  /// Decodes a response as UTF-8 regardless of the header casing.
+  ///
+  /// `package:http` looks up `content-type` in lowercase; a response rebuilt
+  /// from an E2E frame with a canonical `Content-Type` key would fall back to
+  /// Latin-1. The proxy, LM Studio and colibri all speak UTF-8.
+  String _bodyText(http.Response response) =>
+      utf8.decode(response.bodyBytes, allowMalformed: true);
+
+  /// Detects the API family of a [ServerProtocol.auto] profile.
+  ///
+  /// Returns null when the server cannot be reached or answers nothing
+  /// recognisable, so the caller can keep the previous assumption instead of
+  /// overwriting a working profile while offline.
+  Future<ServerProtocol?> detectProtocol(ServerConfig server) async {
+    _ensureBaseSafe(server);
+    final client = _clientFor(server);
+    final headers = _headers(server);
+
+    Future<http.Response?> get(String path, Duration timeout) async {
+      try {
+        return await client
+            .get(Uri.parse('${server.normalizedBase}$path'), headers: headers)
+            .timeout(timeout);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    Map<String, dynamic>? decode(http.Response response) {
+      if (response.statusCode != 200) return null;
+      try {
+        final value = jsonDecode(utf8.decode(response.bodyBytes));
+        return value is Map ? Map<String, dynamic>.from(value) : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final health = decode(
+      await get('/health', const Duration(seconds: 3)) ?? http.Response('', 0),
+    );
+    if (health != null && _looksLikeColibriHealth(health)) {
+      return ServerProtocol.colibri;
+    }
+
+    final native = decode(
+      await get('/api/v1/models', const Duration(seconds: 3)) ??
+          http.Response('', 0),
+    );
+    if (native != null && native['models'] is List) {
+      return ServerProtocol.lmStudio;
+    }
+
+    final compat = decode(
+      await get('/v1/models', const Duration(seconds: 5)) ??
+          http.Response('', 0),
+    );
+    if (compat != null) {
+      final list = compat['data'];
+      if (list is List && list.isNotEmpty && list.first is Map) {
+        final first = Map<String, dynamic>.from(list.first as Map);
+        if (first['owned_by'] == 'colibri' || first['capabilities'] is List) {
+          return ServerProtocol.colibri;
+        }
+        return ServerProtocol.openAiChat;
+      }
+    }
+    return null;
+  }
+
+  bool _looksLikeColibriHealth(Map<String, dynamic> json) {
+    if (json['arch'] != null ||
+        json['scheduler'] != null ||
+        json['kv_slots'] != null ||
+        json['engine_restarts'] != null) {
+      return true;
+    }
+    final capabilities = json['capabilities'];
+    return capabilities is List && capabilities.contains('systemone');
+  }
+
+  /// Reads colibri's `/health`. Unlike `/v1/models`, it also reports an engine
+  /// that is restarting or down while the HTTP side is still alive.
+  Future<ColibriHealth> fetchColibriHealth(ServerConfig server) async {
+    _ensureBaseSafe(server);
+    final response = await _clientFor(server)
+        .get(
+          Uri.parse('${server.normalizedBase}/health'),
+          headers: _headers(server),
+        )
+        .timeout(const Duration(seconds: 10));
+    // 503 is colibri's normal answer while the engine is restarting or down;
+    // the body still carries the status the panel needs to show.
+    final decoded = _decodeJsonObject(
+      response,
+      'состояние colibri',
+      allowedStatuses: const {200, 503},
+    );
+    return ColibriHealth.fromJson(decoded);
+  }
+
+  Future<ColibriExperts> fetchColibriExperts(
+    ServerConfig server, {
+    int? since,
+  }) async {
+    _ensureBaseSafe(server);
+    final query = since == null ? '' : '?since=$since';
+    final response = await _clientFor(server)
+        .get(
+          Uri.parse('${server.normalizedBase}/experts$query'),
+          headers: _headers(server),
+        )
+        .timeout(const Duration(seconds: 10));
+    final decoded = _decodeJsonObject(response, 'карта экспертов colibri');
+    return ColibriExperts.fromJson(decoded);
+  }
+
+  Future<ColibriProfile> fetchColibriProfile(ServerConfig server) async {
+    _ensureBaseSafe(server);
+    final response = await _clientFor(server)
+        .get(
+          Uri.parse('${server.normalizedBase}/profile'),
+          headers: _headers(server),
+        )
+        .timeout(const Duration(seconds: 10));
+    final decoded = _decodeJsonObject(response, 'профиль colibri');
+    return ColibriProfile.fromJson(decoded);
+  }
+
+  Future<ColibriPower> fetchColibriPower(ServerConfig server) async {
+    _ensureBaseSafe(server);
+    final response = await _clientFor(server)
+        .get(
+          Uri.parse('${server.normalizedBase}/power'),
+          headers: _headers(server),
+        )
+        .timeout(const Duration(seconds: 10));
+    final decoded = _decodeJsonObject(response, 'энергопотребление colibri');
+    return ColibriPower.fromJson(decoded);
+  }
+
+  Map<String, dynamic> _decodeJsonObject(
+    http.Response response,
+    String what, {
+    Set<int> allowedStatuses = const {200},
+  }) {
+    if (!allowedStatuses.contains(response.statusCode)) {
+      throw ApiException(_httpError(response.statusCode, _bodyText(response)));
+    }
+    try {
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    } catch (_) {
+      // The caller gets a readable error below.
+    }
+    throw ApiException('Неожиданный ответ: $what');
   }
 
   /// Loads a model with explicit launch configuration.
@@ -659,6 +827,7 @@ class LmClient {
         format: format,
         ttlSeconds: ttlSeconds,
         job: job,
+        protocol: server.effectiveProtocol,
       ),
     );
 
@@ -688,7 +857,7 @@ class LmClient {
         final since = retryingSince ??= DateTime.now();
         if (!_bridgeRetryAllowed(since)) {
           throw ApiException(
-            _bridgeError(response, _decodeBridge(response.body)),
+            _bridgeError(response, _decodeBridge(_bodyText(response))),
           );
         }
         if (!await _bridgePause(delay)) return;
@@ -703,7 +872,7 @@ class LmClient {
     if (response.statusCode == 404 || response.statusCode == 405) {
       throw const BridgeChatUnsupported();
     }
-    final decoded = _decodeBridge(response.body);
+    final decoded = _decodeBridge(_bodyText(response));
     if (response.statusCode != 200 || decoded['ok'] == false) {
       throw ApiException(_bridgeError(response, decoded));
     }
@@ -761,7 +930,7 @@ class LmClient {
           final started = retryingSince ??= DateTime.now();
           if (!_bridgeRetryAllowed(started)) {
             throw ApiException(
-              _bridgeError(response, _decodeBridge(response.body)),
+              _bridgeError(response, _decodeBridge(_bodyText(response))),
             );
           }
           // Keep `next` unchanged: after the outage the job continues from
@@ -773,7 +942,7 @@ class LmClient {
 
         retryingSince = null;
         delay = bridgeRetryMinDelay;
-        final decoded = _decodeBridge(response.body);
+        final decoded = _decodeBridge(_bodyText(response));
         if (response.statusCode == 404) {
           throw ApiException('Задание на сервере не найдено или истекло');
         }
@@ -936,9 +1105,14 @@ class LmClient {
         );
         return;
       case ServerProtocol.lmStudio:
+      case ServerProtocol.colibri:
+      case ServerProtocol.auto:
         break;
     }
-    Future<http.StreamedResponse> send({required bool withUsage}) {
+    Future<http.StreamedResponse> send({
+      required bool withUsage,
+      required bool withFormat,
+    }) {
       final request = http.Request('POST', server.chatUri);
       _headers(server).forEach((key, value) => request.headers[key] = value);
       request.headers['Accept'] = 'text/event-stream';
@@ -951,30 +1125,48 @@ class LmClient {
           topK: topK,
           repeatPenalty: repeatPenalty,
           maxTokens: maxTokens,
-          format: format,
+          format: withFormat ? format : null,
           ttlSeconds: ttlSeconds,
           includeUsage: withUsage,
+          protocol: server.effectiveProtocol,
         ),
       );
       return _clientFor(server).send(request).timeout(responseTimeout);
     }
 
-    var response = await send(withUsage: true);
-    if (response.statusCode == 400 || response.statusCode == 422) {
+    var withUsage = true;
+    var withFormat = format != null;
+    String? notice;
+    late http.StreamedResponse response;
+    while (true) {
+      response = await send(withUsage: withUsage, withFormat: withFormat);
+      if (response.statusCode != 400 && response.statusCode != 422) break;
       final body = await response.stream.bytesToString();
-      if (!_mentionsStreamOptions(body)) {
-        // The request was rejected for another reason (bad max_tokens,
-        // unknown model, …): retrying without usage would only hide it.
-        throw ApiException(_httpError(response.statusCode, body));
+      if (withFormat && body.contains('response_format')) {
+        // colibri's qwen36 engine (and some others) reject response_format
+        // grammars. The answer matters more than the exact shape: retry
+        // without it and tell the user.
+        withFormat = false;
+        notice =
+            'Сервер не поддерживает выбранный формат ответа; '
+            'ответ получен без него.';
+        continue;
       }
-      // Older LM Studio builds reject stream_options. Retry without it: the
-      // answer is more important than exact token statistics.
-      response = await send(withUsage: false);
+      if (withUsage && _mentionsStreamOptions(body)) {
+        // Older LM Studio builds reject stream_options. Retry without it: the
+        // answer is more important than exact token statistics.
+        withUsage = false;
+        continue;
+      }
+      // The request was rejected for another reason (bad max_tokens, unknown
+      // model, …): retrying without a field would only hide it.
+      throw ApiException(_httpError(response.statusCode, body));
     }
     if (response.statusCode != 200) {
       final body = await response.stream.bytesToString();
       throw ApiException(_httpError(response.statusCode, body));
     }
+    if (notice != null) yield ChatChunk('', '', notice: notice);
 
     final lines = _sseLines(
       response,
@@ -1353,18 +1545,23 @@ Map<String, dynamic> _chatRequestBody({
   int? ttlSeconds,
   bool includeUsage = true,
   String? job,
+  ServerProtocol protocol = ServerProtocol.lmStudio,
 }) => {
   'model': model,
   'messages': messages,
   'temperature': temperature,
   'top_p': topP,
-  if (topK > 0) 'top_k': topK,
-  if (repeatPenalty > 1.0) 'repeat_penalty': repeatPenalty,
+  if (protocol != ServerProtocol.colibri && topK > 0) 'top_k': topK,
+  if (protocol != ServerProtocol.colibri && repeatPenalty > 1.0)
+    'repeat_penalty': repeatPenalty,
   if (maxTokens > 0) 'max_tokens': maxTokens,
-  if (ttlSeconds != null && ttlSeconds > 0) 'ttl': ttlSeconds,
+  if (protocol == ServerProtocol.lmStudio &&
+      ttlSeconds != null &&
+      ttlSeconds > 0)
+    'ttl': ttlSeconds,
   'stream': true,
   if (includeUsage) 'stream_options': {'include_usage': true},
-  ...?format?.requestFields(),
+  ...?format?.requestFields(protocol: protocol),
   'job': ?job,
 };
 
