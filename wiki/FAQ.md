@@ -47,7 +47,7 @@ wake lock (переключатель **«Продолжать в фоне»**).
 OpenAI Responses API и Anthropic Messages. Нативный контекст, TTL и оффлоад —
 только у LM Studio 0.4+; у colibri модель, контекст и GPU задаются при запуске
 `coli serve`, а приложение показывает его телеметрию (`/health`, `/experts`,
-`/profile`, `/power`). Подробнее: [colibri](Colibri).
+`/profile`, `/power`). Подробнее: [colibri](Colibri.md).
 
 ## Как перенести настройки и историю на другое устройство?
 

@@ -364,4 +364,4 @@ LM Studio-профили и мостик остаются доступными; 
 - Для доступа по сети запускайте `coli serve --host 0.0.0.0 --api-key ...`.
 - Приложение отправляет токен в `Authorization: Bearer`.
 - HTTP разрешён только для локальных адресов; для внешнего доступа используйте
-  HTTPS или Tailscale, как описано в [Security](Security).
+  HTTPS или Tailscale, как описано в [Security](Security.md).

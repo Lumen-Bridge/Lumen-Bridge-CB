@@ -229,7 +229,7 @@ relay, мостик GPU, MCP и управление загрузкой моде
 |---|---|
 | [Установка](wiki/Installation.md) | Android, Windows, первый запуск, перенос данных |
 | [Обновление](wiki/Updating.md) | Автообновление и ручная установка |
-| [colibri](wiki/Colibri) | Подключение, локальный запуск, телеметрия |
+| [colibri](wiki/Colibri.md) | Подключение, локальный запуск, телеметрия |
 | [LM Studio](wiki/LM-Studio.md) | Сервер, сеть, контекст, GPU, headless Ubuntu |
 | [Мостик к `lms`](wiki/Bridge.md) | Загрузка моделей, оценка памяти, фоновые задания |
 | [MCP-инструменты](wiki/MCP.md) | Подключение инструментов LM Studio |
