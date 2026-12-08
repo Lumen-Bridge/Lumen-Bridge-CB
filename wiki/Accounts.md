@@ -1,7 +1,7 @@
 # Аккаунты relay
 
 Аккаунт relay связывает приложение с компьютерами, на которых запущен агент
-`lm-relay-agent`. Он нужен для доступа к LM Studio вне домашней сети и для
+`lm-relay-agent` из [Lumen-Bridge-Relay](https://github.com/Lumen-Bridge/Lumen-Bridge-Relay). Он нужен для доступа к LM Studio вне домашней сети и для
 синхронизации чатов между устройствами.
 
 Если relay вам не нужен, аккаунт можно не создавать: приложение работает
@@ -64,7 +64,8 @@ lm-relay-agent enroll \
 Windows (PowerShell) — привязка и автозапуск одной командой:
 
 ```powershell
-cd tools\lm-relay
+git clone https://github.com/Lumen-Bridge/Lumen-Bridge-Relay.git
+cd Lumen-Bridge-Relay
 .\deploy\windows\install-agent.ps1 `
   -AgentPath .\agent.exe `
   -Relay https://lm.example.com `
