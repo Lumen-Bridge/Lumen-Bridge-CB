@@ -2022,7 +2022,20 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"ok": True, **result})
             if path == "/api/relay/users/delete":
                 user_id = str(body.get("id") or "")
-                panel().delete_user(user_id)
+                client = panel()
+                client.delete_user(user_id)
+                # A deleted user must not stay in the agent share list: the
+                # relay rejects the whole list with "unknown client".
+                valid = {
+                    str(user.get("username") or "").lower()
+                    for user in client.users()
+                }
+                current = relay_shares()
+                pruned = [
+                    name for name in current if name.lower() in valid
+                ]
+                if pruned != current:
+                    set_relay_shares(pruned)
                 with RELAY_CACHE_LOCK:
                     RELAY_CACHE = None
                 return self.send_json(200, {"ok": True})
