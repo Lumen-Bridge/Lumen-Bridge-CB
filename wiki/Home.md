@@ -1,6 +1,6 @@
-# Colib-LMChat
+# Lumen Bridge
 
-Форк **LM Chat** с поддержкой **colibri**: клиент для LM Studio, colibri,
+**Lumen Bridge** — форк **LM Chat** с поддержкой **colibri**: клиент для LM Studio, colibri,
 внешних OpenAI/Anthropic-совместимых API на Android, Windows и Linux. Модель
 работает на вашем компьютере или у провайдера, а приложение общается с ней по
 локальной сети или HTTPS — без облака и без аккаунтов.
@@ -9,18 +9,20 @@
 (Colibri), номер `1`. Виды: `T` техническое, `S` безопасность, `H` hotfix,
 `P` pre-release, `F` функция. Части: `C` Colibri, `R` relay,
 `L` LM Computer/MCP, `B` Bridge. Подробнее — в
-[Updating](https://github.com/creator-mine/lm-chat/wiki/Updating).
+[Updating](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Updating).
 
-- Репозиторий: <https://github.com/creator-mine/lm-chat>
+- Репозиторий: <https://github.com/Lumen-Bridge/Lumen-Bridge-CB>
+- Релизы: <https://github.com/Lumen-Bridge/Lumen-Bridge-App/releases>
+- Relay: <https://github.com/Lumen-Bridge/Lumen-Bridge-Relay>
 - Плагин доступа модели к компьютеру: <https://github.com/creator-mine/lm-computer>
-- Полный список возможностей: [README](https://github.com/creator-mine/lm-chat#readme)
+- Полный список возможностей: [README](https://github.com/Lumen-Bridge/Lumen-Bridge-CB#readme)
 
 ## Быстрый старт
 
 | Шаг | Что сделать |
 |---|---|
 | 1 | LM Studio: **Developer → Start Server** и **Serve on Local Network**. colibri: `coli serve --host 0.0.0.0 --port 8000 --api-key ...` |
-| 2 | Установить приложение: APK на Android или сборка для Linux и Windows из исходников — см. [Installation](https://github.com/creator-mine/lm-chat/wiki/Installation) |
+| 2 | Установить приложение: APK, Windows-установщик или Linux-архив — см. [Installation](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Installation) |
 | 3 | Ввести адрес сервера: `http://192.168.1.50:1234` для LM Studio или `http://192.168.1.50:8000` для colibri — без `/v1` |
 | 4 | Если в LM Studio включена авторизация, вставить API-токен |
 | 5 | Нажать «Проверить подключение», выбрать модель и писать |
@@ -63,5 +65,5 @@
   получает доступ к компьютеру.
 
 Страницы этой вики хранятся в репозитории в каталоге
-[`wiki/`](https://github.com/creator-mine/lm-chat/tree/main/wiki) — правки удобнее
+[`wiki/`](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/tree/main/wiki) — правки удобнее
 делать там, а затем публиковать в вики.

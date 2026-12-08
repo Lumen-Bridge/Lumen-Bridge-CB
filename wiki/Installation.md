@@ -2,59 +2,54 @@
 
 ## Android
 
-Требования: Android 7.0+ (API 24), ~60 МБ на universal APK.
+Требования: Android 7.0+ (API 24), ~60 МБ на APK.
 
-1. Откройте [Releases](https://github.com/creator-mine/lm-chat/releases) на телефоне.
-2. Скачайте `lm-chat-universal.apk` — он подходит для любой архитектуры.
-   Компактные варианты (`lm-chat-arm64-v8a.apk` и другие) — только для
-   соответствующей архитектуры.
+1. Откройте [Releases](https://github.com/Lumen-Bridge/Lumen-Bridge-App/releases)
+   на телефоне.
+2. Скачайте `lumen-bridge-<версия>.apk` — это подписанная сборка Lumen Bridge.
+   Официальный `lm-chat-universal.apk` приложен отдельно для пользователей
+   upstream: он не обновляет форк и не сохраняет его настройки.
 3. Откройте файл и разрешите установку из этого источника, если система
    спросит.
 
 Через ADB:
 
 ```bash
-adb install -r lm-chat-universal.apk
+adb install -r lumen-bridge-<версия>.apk
 ```
 
-Пакет приложения — `app.lmchat`.
-
-APK в релизе — **официальный** `lm-chat-universal.apk` из
-[creator-mine/lm-chat](https://github.com/creator-mine/lm-chat), без
-изменений. Форк его не пересобирает и не переподписывает, поэтому
-обновления APK приходят от upstream.
-
-Подробности — в
-[Updating](https://github.com/creator-mine/lm-chat/wiki/Updating).
+Пакет приложения остаётся `app.lmchat`, подпись — та же, что у предыдущих
+версий, поэтому APK ставится поверх без потери истории.
 
 ## Windows
 
 Требования: Windows 10/11 x64.
 
-Windows-установщики в релизах не публикуются. Соберите установщик локально
-из исходников и запустите его вручную.
+1. Скачайте `lumen-bridge-setup-<версия>.exe` из
+   [Releases](https://github.com/Lumen-Bridge/Lumen-Bridge-App/releases).
+2. Запустите установщик. SmartScreen может предупредить, потому что установщик
+   пока не подписан Authenticode.
+3. Portable-вариант — `lumen-bridge-windows-x64.zip`: распакуйте и запустите
+   `lm_chat.exe`.
 
-- Устанавливается только для текущего пользователя, без UAC, в
-  `%LOCALAPPDATA%\Programs\LM Chat`.
+- Устанавливается только для текущего пользователя, без UAC.
 - Ярлык появляется в меню «Пуск», по желанию — на рабочем столе.
 - Удаление — через «Приложения и возможности».
-- История и токены лежат в профиле пользователя и при удалении приложения не
-  удаляются.
-
-Установщик может быть не подписан, тогда SmartScreen покажет предупреждение.
-Portable-архив можно собрать вручную; автообновление
-его не трогает — новую версию нужно скачивать самому.
+- История и токены лежат в профиле пользователя (`%APPDATA%\LM Chat\lm_chat`)
+  и при удалении приложения не удаляются.
+- Автообновление Windows требует подписанного Authenticode установщика;
+  неподписанный EXE ставится вручную.
 
 ## Linux
 
-Скачайте `lm-chat-<версия>-linux-x64.tar.gz` из
-[Releases](https://github.com/creator-mine/lm-chat/releases), распакуйте и
-запустите `lm_chat`. Либо соберите приложение по инструкции
-[Building](https://github.com/creator-mine/lm-chat/wiki/Building#linux) и
-запустите `build/linux/x64/release/bundle/lm_chat`.
+Скачайте `lumen-bridge-<версия>-linux-x64.tar.gz` из
+[Releases](https://github.com/Lumen-Bridge/Lumen-Bridge-App/releases),
+распакуйте и запустите `lm_chat`. Либо соберите приложение по инструкции
+[Building](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Building#linux)
+и запустите `build/linux/x64/release/bundle/lm_chat`.
 
 Для запуска вместе с colibri используйте `./start.sh`: скрипт найдёт `coli`
-и модели, спросит, запускать ли сервис, и откроет LM Chat. На Linux также
+и модели, спросит, запускать ли сервис, и откроет Lumen Bridge. На Linux также
 доступен локальный запуск colibri из панели сервера.
 
 ## Первый запуск
@@ -68,9 +63,9 @@ Portable-архив можно собрать вручную; автообнов
 3. Нажмите «Проверить подключение». Приложение само определит LM Studio,
    colibri или generic OpenAI-сервер.
 4. Выберите модель. Для LM Studio при необходимости настройте контекст и
-   оффлоад ([LM-Studio](https://github.com/creator-mine/lm-chat/wiki/LM-Studio));
+   оффлоад ([LM-Studio](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/LM-Studio));
    для colibri модель и контекст задаются при запуске
-   ([colibri](https://github.com/creator-mine/lm-chat/wiki/Colibri)).
+   ([colibri](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Colibri)).
 5. Напишите первое сообщение.
 
 ### OpenAI или Anthropic
@@ -111,7 +106,8 @@ Relay нужен, если LM Studio должна быть доступна вн
    На Windows привязка и автозапуск ставятся одной командой:
 
    ```powershell
-   cd tools\lm-relay
+   git clone https://github.com/Lumen-Bridge/Lumen-Bridge-Relay.git
+   cd Lumen-Bridge-Relay
    .\deploy\windows\install-agent.ps1 `
      -AgentPath .\agent.exe `
      -Relay https://lm.example.com `
@@ -122,7 +118,7 @@ Relay нужен, если LM Studio должна быть доступна вн
    сгруппированы по аккаунту relay.
 
 Код действует 10 минут и срабатывает один раз. Пароль relay в приложении не
-сохраняется. Полная инструкция: [«Аккаунты relay»](https://github.com/creator-mine/lm-chat/wiki/Accounts).
+сохраняется. Полная инструкция: [«Аккаунты relay»](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Accounts).
 
 ## Адрес сервера
 
@@ -145,10 +141,10 @@ ip -4 addr show | grep inet
 
 | Что | Android | Windows |
 |---|---|---|
-| История, чаты, настройки | приватный каталог приложения, `lm_chat_data.json` | `%APPDATA%\LM Chat\lm_chat\lm_chat_data.json` |
+| История, чаты, настройки | приватный каталог приложения, `lm_chat_data.json` | `%APPDATA%\Lumen Bridge\lm_chat\lm_chat_data.json` |
 | Резервная копия | `lm_chat_data.json.bak` | `lm_chat_data.json.bak` |
 | API-токены и токены мостика | Android Keystore | Windows Credential Manager |
-| Свой TTF-шрифт | приватный каталог `fonts/` | `%APPDATA%\LM Chat\lm_chat` (каталог `fonts`) |
+| Свой TTF-шрифт | приватный каталог `fonts/` | `%APPDATA%\Lumen Bridge\lm_chat` (каталог `fonts`) |
 
 Токены не попадают ни в экспорт истории, ни в профиль настроек. Если системное
 хранилище недоступно, они остаются только в памяти до перезапуска.

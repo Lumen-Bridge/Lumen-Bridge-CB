@@ -391,7 +391,7 @@ extension AppStateTransfer on AppState {
 
   /// Human-readable Markdown for the whole history.
   String allChatsToMarkdown({ExportOptions options = const ExportOptions()}) {
-    final buffer = StringBuffer('# LM Chat — история\n\n');
+    final buffer = StringBuffer('# Lumen Bridge — история\n\n');
     for (final chat in _chatsForExport(options)) {
       buffer.writeln('---\n');
       if (chat.archived) buffer.writeln('_Архив_\n');
@@ -439,7 +439,7 @@ extension AppStateTransfer on AppState {
       prefix,
       'md',
       'text/markdown',
-      current && chat != null ? chat.title : 'LM Chat — все чаты',
+      current && chat != null ? chat.title : 'Lumen Bridge — все чаты',
       allChatsToMarkdown(options: options),
     );
   }
@@ -478,7 +478,7 @@ extension AppStateTransfer on AppState {
       'lm_chat_selected_${chat.id}',
       '${chat.title} — ${L10n.t('Выбранные сообщения')}',
       {
-        'app': 'LM Chat',
+        'app': 'Lumen Bridge',
         'exportedAt': DateTime.now().toIso8601String(),
         'chat': {'id': chat.id, 'title': chat.title, 'model': chat.model},
         'messages': selected.map((message) => message.toJson()).toList(),
@@ -526,7 +526,7 @@ extension AppStateTransfer on AppState {
         ShareParams(
           files: [XFile(file.path, mimeType: 'application/json')],
           subject: subject,
-          title: 'Экспорт LM Chat',
+          title: 'Экспорт Lumen Bridge',
         ),
       );
       return file;
@@ -557,7 +557,7 @@ extension AppStateTransfer on AppState {
         ShareParams(
           files: [XFile(file.path, mimeType: mimeType)],
           subject: subject,
-          title: 'Экспорт LM Chat',
+          title: 'Экспорт Lumen Bridge',
         ),
       );
       return file;
@@ -582,7 +582,7 @@ extension AppStateTransfer on AppState {
       return target.toJson(includeAttachments: options.includeAttachments);
     }
     return {
-      'app': 'LM Chat',
+      'app': 'Lumen Bridge',
       'exportedAt': DateTime.now().toIso8601String(),
       // Export leaves the device via "Share": never include API keys
       // or bridge tokens.
@@ -606,7 +606,7 @@ extension AppStateTransfer on AppState {
         chat ?? (options.scope == ExportScope.currentChat ? activeChat : null);
     return _shareJson(
       'lm_chat_${target?.id ?? 'all'}',
-      target != null ? target.title : 'LM Chat — экспорт чатов',
+      target != null ? target.title : 'Lumen Bridge — экспорт чатов',
       exportPayload(chat: target, options: options),
     );
   }
@@ -692,7 +692,7 @@ extension AppStateTransfer on AppState {
     if (map['kind'] != AppProfile.kind) {
       return ProfilePreview(
         sourceName: sourceName,
-        error: 'Это не файл профиля LM Chat',
+        error: 'Это не файл профиля Lumen Bridge',
       );
     }
     final hasSettings = map['settings'] is Map;

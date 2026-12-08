@@ -1,16 +1,16 @@
 # Security policy
 
-LM Chat connects to LM Studio on the local network/relay and to external
+Lumen Bridge connects to LM Studio on the local network/relay and to external
 OpenAI- or Anthropic-compatible APIs over HTTPS. LM Studio itself must not be
 exposed directly to the internet; use the relay or a VPN instead.
 
-The Colibri-LMChat fork adds colibri support. A colibri server is an ordinary
-local HTTP endpoint and must follow the same rules: keep it on a private
-network, use the relay or a VPN for remote access, and never publish its API
-token.
+Lumen Bridge adds colibri support. A colibri server is an ordinary local HTTP
+endpoint and must follow the same rules: keep it on a private network, use the
+relay or a VPN for remote access, and never publish its API token.
 
-Release tags follow `v0.1.1-r3` (base, channel, update number). Only releases
-from `creator-mine/lm-chat` are accepted by the updater.
+Release tags follow `v2.5.0-FC4` (base, type, area, update number). Only
+releases from `Lumen-Bridge/Lumen-Bridge-App` are accepted by the updater.
+Relay code and binaries live in `Lumen-Bridge/Lumen-Bridge-Relay`.
 
 The companion LM Studio plugin is
 [lm-computer](https://github.com/creator-mine/lm-computer).
@@ -42,15 +42,17 @@ the repository history. Removing the file alone is not enough.
 
 ## Updates
 
-Auto-update uses the public GitHub Releases API for `creator-mine/lm-chat`. The app
-accepts only an allowlisted asset name and an HTTPS `github.com` URL, caps the
-download at 400 MB, applies an overall deadline, verifies the SHA-256 digest
-from the GitHub API, and deletes a partial file on failure.
+Auto-update uses the public GitHub Releases API for
+`Lumen-Bridge/Lumen-Bridge-App`. The app accepts only an allowlisted asset name
+and an HTTPS `github.com` URL, caps the download at 400 MB, applies an overall
+deadline, verifies the SHA-256 digest from the GitHub API, and deletes a
+partial file on failure.
 
-The Android APK in releases is the official unmodified file from
-`creator-mine/lm-chat`. The fork does not rebuild or re-sign it; the official
-app updates itself from upstream. The Windows installer is verified with
-Authenticode before it runs; an unsigned installer is rejected.
+Android releases contain the signed `lumen-bridge-*.apk` and the official
+unmodified `lm-chat-universal.apk` from `creator-mine/lm-chat`; only the signed
+fork APK is offered as an update. The Windows installer is verified with
+Authenticode before it runs; an unsigned installer is rejected for automatic
+updates and can only be installed manually.
 
 ## Cleartext HTTP
 
@@ -63,8 +65,9 @@ a public cleartext host.
 
 ## CI checks
 
-Every push runs gitleaks, CodeQL (Python), an OSV dependency scan and an SBOM
-job (SPDX). Pull requests also run dependency review with a high-severity
+Every push to the app repository runs gitleaks, CodeQL (Python), an OSV
+dependency scan and an SBOM job (SPDX). The relay repository runs its own Go
+tests and CodeQL. Pull requests also run dependency review with a high-severity
 threshold. Results are uploaded to the repository's **Security → Code scanning**
 tab where the integration supports SARIF.
 

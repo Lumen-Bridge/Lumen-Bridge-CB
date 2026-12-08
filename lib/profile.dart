@@ -84,7 +84,7 @@ class AppProfile {
   }
 
   Map<String, dynamic> toJson() => {
-    'app': 'LM Chat',
+    'app': 'Lumen Bridge',
     'kind': kind,
     'formatVersion': formatVersion,
     'exportedAt': DateTime.now().toIso8601String(),

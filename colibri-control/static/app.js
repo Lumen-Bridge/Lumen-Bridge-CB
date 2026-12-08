@@ -1,6 +1,7 @@
 const state = {
   view: 'overview',
   overview: null,
+  server: null,
   models: null,
   relay: null,
   jobId: null,
@@ -14,6 +15,7 @@ const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
 const titles = {
   overview: ['Обзор', 'Состояние colibri, моделей и relay'],
+  server: ['Сервер', 'Железо, службы и движок'],
   models: ['Нейросети', 'Установка, загрузка и доступ к моделям'],
   relay: ['Relay', 'Пользователи и доступ к серверу'],
   logs: ['Логи', 'Прокси, движок и панель'],
@@ -39,6 +41,16 @@ function fmtBytes(value) {
     index += 1;
   }
   return `${size.toFixed(index === 0 ? 0 : 1)} ${units[index]}`;
+}
+
+function fmtUptime(seconds) {
+  if (!seconds) return '—';
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor((seconds % 86400) / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (days) return `${days} д ${hours} ч`;
+  if (hours) return `${hours} ч ${minutes} мин`;
+  return `${minutes} мин`;
 }
 
 function fmtDate(seconds) {
@@ -117,6 +129,7 @@ function setView(view) {
   $('#page-title').textContent = title;
   $('#page-sub').textContent = sub;
   if (view === 'overview') loadOverview();
+  if (view === 'server') loadServer();
   if (view === 'models') loadModels();
   if (view === 'relay') loadRelay();
   if (view === 'logs') loadLogs();
@@ -215,6 +228,110 @@ async function loadOverview() {
   } catch (error) {
     $('#foot-dot').className = 'dot err';
     $('#foot-status').textContent = error.message;
+  }
+}
+
+// -------------------------------------------------------------------- server
+
+function renderServer() {
+  const data = state.server;
+  if (!data) return;
+  const overview = state.overview || {};
+  const system = overview.system || {};
+  const services = data.services?.services || [];
+  const engine = data.engine || {};
+  const gpu = system.gpu || [];
+
+  const gpuCard = gpu.length
+    ? `
+      <span class="label">GPU</span>
+      <span class="value">${gpu[0].utilization}%</span>
+      <span class="sub">${esc(gpu[0].name)} · ${gpu[0].temperature}°C</span>`
+    : `
+      <span class="label">GPU</span>
+      <span class="value">—</span>
+      <span class="sub">nvidia-smi не найден</span>`;
+
+  $('#server-cards').innerHTML = `
+    <div class="card stat">
+      <span class="label">CPU</span>
+      <span class="value">${system.cpu_percent ?? 0}%</span>
+      <span class="sub">${system.cores || '—'} ядер · load ${(system.load || []).join(' / ') || '—'}</span>
+    </div>
+    <div class="card stat">
+      <span class="label">Память</span>
+      <span class="value">${system.ram_percent ?? 0}%</span>
+      <span class="sub">${fmtBytes(system.ram_used)} из ${fmtBytes(system.ram_total)} · swap ${fmtBytes(system.swap_used)}</span>
+    </div>
+    <div class="card stat">
+      <span class="label">Диск моделей</span>
+      <span class="value">${system.disk_percent ?? 0}%</span>
+      <span class="sub">свободно ${fmtBytes(system.disk_free)}</span>
+    </div>
+    <div class="card stat">${gpuCard}</div>`;
+
+  const rows = services.map((service) => {
+    const stateLabel = service.state || 'unknown';
+    const sub = [service.unit, service.sub, service.pid ? `pid ${service.pid}` : '']
+      .filter(Boolean).join(' · ');
+    return `
+      <div class="item">
+        <div>
+          <div class="name">${esc(service.label || service.name)}</div>
+          <div class="sub mono">${esc(sub)}</div>
+          <div class="sub">${esc(service.since || '')}</div>
+        </div>
+        <span class="pill ${service.active ? 'ok' : 'err'}">${esc(stateLabel)}</span>
+        <button class="button small" data-service="${esc(service.name)}">Перезапустить</button>
+      </div>`;
+  }).join('');
+  $('#server-services').innerHTML = rows || '<div class="empty">Службы не найдены</div>';
+
+  const loaded = engine.loaded || [];
+  const loadedRows = loaded.length
+    ? loaded.map((item) => `
+        <div class="item"><div><div class="name">${esc(item.name)}</div>
+        <div class="sub">контекст ${item.context || '—'}${item.arch ? ` · ${esc(item.arch)}` : ''}</div></div>
+        <span class="pill ok">loaded</span></div>`).join('')
+    : '<div class="empty">Модель не загружена</div>';
+  const proxy = engine.proxy || {};
+  const job = engine.job;
+  $('#server-engine').innerHTML = `
+    <div class="item"><div><div class="name">Прокси</div>
+      <div class="sub mono">${esc(engine.proxy_url || '')}</div>
+      <div class="sub">${esc(proxy.error || proxy.arch || proxy.lms || '')}</div></div>
+      <span class="pill ${proxy.ok === false ? 'err' : 'ok'}">${proxy.ok === false ? 'offline' : 'online'}</span></div>
+    ${loadedRows}
+    <div class="item"><div><div class="name">Режим размышления</div>
+      <div class="sub">${esc(engine.thinking || 'auto')} · фото ${engine.image_max_dimension || 0} px · токены ${engine.vision_max_tokens || 0}</div></div></div>
+    ${job ? `<div class="item"><div><div class="name">Задание</div>
+      <div class="sub">${esc(job.kind)} · ${esc(job.status)}</div></div>
+      <span class="pill ${job.status === 'running' ? 'accent' : ''}">${esc(job.status)}</span></div>` : ''}`;
+
+  $('#server-gpu').innerHTML = gpu.length
+    ? gpu.map((card) => {
+        const percent = card.memory_total
+          ? Math.round(card.memory_used / card.memory_total * 100)
+          : 0;
+        return `<div class="item"><div><div class="name">${esc(card.name)}</div>
+          <div class="sub">загрузка ${card.utilization}% · VRAM ${fmtBytes(card.memory_used)} из ${fmtBytes(card.memory_total)} (${percent}%) · ${card.temperature}°C</div></div>
+          <span class="pill ${card.utilization > 90 ? 'warn' : 'accent'}">GPU ${card.index}</span></div>`;
+      }).join('')
+    : '<div class="empty">nvidia-smi недоступен. Для NVIDIA установите драйвер; для других GPU метрики не поддерживаются.</div>';
+}
+
+async function loadServer() {
+  try {
+    const [overview, services, engine] = await Promise.all([
+      api('/api/overview'),
+      api('/api/services'),
+      api('/api/engine'),
+    ]);
+    state.overview = overview;
+    state.server = { services, engine };
+    renderServer();
+  } catch (error) {
+    toast(error.message, 'err');
   }
 }
 
@@ -584,6 +701,7 @@ async function relayUserAction(user, button) {
 
 async function loadLogs() {
   const name = $('#log-select').value;
+  $('#log-download').href = `/api/logs/download?name=${encodeURIComponent(name)}`;
   try {
     const result = await api(`/api/logs?name=${encodeURIComponent(name)}&lines=400`);
     $('#log-body').textContent = result.lines || result.error || 'Пусто';
@@ -605,7 +723,9 @@ async function loadSettings() {
       <div class="item"><div class="label">Модели</div><div class="value mono">${esc(config.models_dir)}</div></div>
       <div class="item"><div class="label">Бинарь colibri</div><div class="value mono">${esc(config.coli_bin)}</div></div>
       <div class="item"><div class="label">Прокси</div><div class="value mono">${esc(config.proxy_url)}</div></div>
-      <div class="item"><div class="label">Служба</div><div class="value mono">${esc(config.proxy_service)}</div></div>
+      <div class="item"><div class="label">Служба прокси</div><div class="value mono">${esc(config.proxy_service)}</div></div>
+      <div class="item"><div class="label">Служба панели</div><div class="value mono">${esc(config.control_service || '—')}</div></div>
+      <div class="item"><div class="label">Служба relay</div><div class="value mono">${esc(config.relay_agent_service || '—')}</div></div>
       <div class="item"><div class="label">Панель relay</div><div class="value mono">${esc(config.relay_panel)}</div></div>
       <div class="item"><div class="label">Устройство relay</div><div class="value mono">${esc(config.relay_device)}</div></div>
       <div class="item"><div class="label">Пароль relay</div><div class="value">${config.has_relay_password ? 'сохранён' : 'не задан'}</div></div>`;
@@ -624,6 +744,64 @@ $('#models-refresh').addEventListener('click', () => loadModels());
 $('#relay-refresh').addEventListener('click', () => loadRelay());
 $('#log-refresh').addEventListener('click', () => loadLogs());
 $('#log-select').addEventListener('change', () => loadLogs());
+$('#server-refresh').addEventListener('click', () => loadServer());
+$('#server-services').addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-service]');
+  if (!button) return;
+  const name = button.dataset.service;
+  const label = button.closest('.item')?.querySelector('.name')?.textContent || name;
+  if (!confirm(`Перезапустить «${label}»? Текущая работа службы прервётся.`)) return;
+  button.disabled = true;
+  try {
+    await api('/api/services/restart', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    });
+    toast(`${label}: перезапущено`, 'ok');
+    setTimeout(loadServer, 2000);
+  } catch (error) {
+    toast(error.message, 'err');
+  } finally {
+    button.disabled = false;
+  }
+});
+$('#config-backup').addEventListener('click', async () => {
+  try {
+    const result = await api('/api/config/backup');
+    const blob = new Blob([JSON.stringify(result.config, null, 2) + '\n'], {
+      type: 'application/json',
+    });
+    const link = document.createElement('a');
+    const stamp = new Date().toISOString().slice(0, 19).replaceAll(':', '-');
+    link.href = URL.createObjectURL(blob);
+    link.download = `colibri-control-config-${stamp}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(link.href);
+    toast('Конфиг скачан', 'ok');
+  } catch (error) {
+    toast(error.message, 'err');
+  }
+});
+$('#config-restore').addEventListener('change', async (event) => {
+  const file = event.target.files?.[0];
+  event.target.value = '';
+  if (!file) return;
+  try {
+    const parsed = JSON.parse(await file.text());
+    const config = parsed.config || parsed;
+    if (!confirm('Заменить текущий конфиг панели? Пароли и пути будут перезаписаны.')) return;
+    await api('/api/config/restore', {
+      method: 'POST',
+      body: JSON.stringify({ config }),
+    });
+    toast('Конфиг восстановлен. Проверьте службы', 'ok');
+    await loadServer();
+  } catch (error) {
+    toast(error.message, 'err');
+  }
+});
 
 $('#quick-restart').addEventListener('click', restartProxy);
 $('#settings-restart').addEventListener('click', restartProxy);
@@ -747,13 +925,19 @@ $('#form-path').addEventListener('submit', async (event) => {
 // --------------------------------------------------------------- boot + poll
 
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && state.view === 'overview') loadOverview();
+  if (document.hidden) return;
+  if (state.view === 'overview') loadOverview();
+  if (state.view === 'server') loadServer();
 });
 
 setInterval(() => {
   if (document.hidden) return;
   if (state.view === 'overview') loadOverview();
 }, 6000);
+setInterval(() => {
+  if (document.hidden || state.view !== 'server') return;
+  loadServer();
+}, 8000);
 setInterval(() => {
   if (document.hidden || state.view !== 'models') return;
   if (!state.jobId) loadModels();

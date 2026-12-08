@@ -527,7 +527,7 @@ class _SyncScreenState extends State<SyncScreen> {
                           _HintBox(
                             icon: Icons.key_off_rounded,
                             text:
-                                'Ключ ещё не пришёл. Откройте LM Chat на '
+                                'Ключ ещё не пришёл. Откройте Lumen Bridge на '
                                 'другом устройстве этого аккаунта — оно '
                                 'передаст ключ автоматически.',
                             color: scheme.tertiary,
@@ -665,7 +665,7 @@ class _SyncScreenState extends State<SyncScreen> {
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
                         child: Text(
                           'Чтобы подключить ещё одно устройство: установите '
-                          'LM Chat, войдите в тот же relay-аккаунт и включите '
+                          'Lumen Bridge, войдите в тот же relay-аккаунт и включите '
                           'синхронизацию.',
                           style: TextStyle(
                             fontSize: 12,

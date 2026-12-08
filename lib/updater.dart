@@ -61,12 +61,12 @@ class UpdateService extends ChangeNotifier {
   /// `flutter build apk --dart-define=LM_CHAT_REPO=owner/repo`.
   static const String repoSlug = String.fromEnvironment(
     'LM_CHAT_REPO',
-    defaultValue: 'creator-mine/lm-chat',
+    defaultValue: 'Lumen-Bridge/Lumen-Bridge-App',
   );
   static final Uri _releasesUri = Uri.parse(
     'https://api.github.com/repos/$repoSlug/releases?per_page=100',
   );
-  static const String _userAgent = 'colib-lmchat-updater';
+  static const String _userAgent = 'lumen-bridge-updater';
   static const MethodChannel _updateChannel = MethodChannel('lm_chat/update');
 
   /// Hard cap for an update asset. A malicious or corrupted release must not
@@ -75,13 +75,13 @@ class UpdateService extends ChangeNotifier {
   static const Duration _downloadIdleTimeout = Duration(seconds: 60);
   static const Duration _downloadDeadline = Duration(minutes: 20);
   static final RegExp _windowsAssetName = RegExp(
-    r'^lm-chat-setup-\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?\.exe$',
+    r'^(?:lumen-bridge|lm-chat)-setup-\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?\.exe$',
   );
   static final RegExp _linuxAssetName = RegExp(
-    r'^lm-chat(?:-[0-9A-Za-z._-]+)?-linux-x64\.tar\.gz$',
+    r'^(?:lumen-bridge|lm-chat)(?:-[0-9A-Za-z._-]+)?-linux-x64\.tar\.gz$',
   );
   static final RegExp _androidForkAsset = RegExp(
-    r'^lm-chat-fork-[0-9A-Za-z._-]+\.apk$',
+    r'^(?:lumen-bridge-\d+\.\d+\.\d+[0-9A-Za-z._-]*|lm-chat-fork-[0-9A-Za-z._-]+)\.apk$',
   );
 
   final http.Client _client;
@@ -128,7 +128,9 @@ class UpdateService extends ChangeNotifier {
           )
           .timeout(const Duration(seconds: 20));
       if (response.statusCode == 404) {
-        throw const UpdateException('Релизы LM Chat на GitHub не найдены.');
+        throw const UpdateException(
+          'Релизы Lumen Bridge на GitHub не найдены.',
+        );
       }
       if (response.statusCode == 403) {
         throw const UpdateException(
@@ -397,7 +399,7 @@ class UpdateService extends ChangeNotifier {
       if (!canInstall) {
         await _updateChannel.invokeMethod<void>('openInstallSettings');
         throw const UpdateException(
-          'Разрешите установку из неизвестных источников для LM Chat и повторите.',
+          'Разрешите установку из неизвестных источников для Lumen Bridge и повторите.',
         );
       }
       await _updateChannel.invokeMethod<void>('installApk', {
@@ -568,7 +570,7 @@ class UpdateService extends ChangeNotifier {
     if (platform == 'windows') {
       return assets.cast<Map<String, dynamic>?>().firstWhere((asset) {
         final name = asset?['name'] as String? ?? '';
-        return name.startsWith('lm-chat-setup-') && name.endsWith('.exe');
+        return _windowsAssetName.hasMatch(name);
       }, orElse: () => null);
     }
     if (platform == 'linux') {

@@ -1046,7 +1046,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 : null,
             titleSpacing: 16,
             title: chat == null
-                ? Text('LM Chat', style: Theme.of(context).textTheme.titleLarge)
+                ? Text(
+                    'Lumen Bridge',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  )
                 : Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,

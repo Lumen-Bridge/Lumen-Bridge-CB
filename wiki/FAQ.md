@@ -17,14 +17,14 @@ git pull
 ## Как обновить приложение?
 
 Автоматически — плашка «Доступно обновление» (проверка не чаще раза в 6 часов).
-Вручную — скачать APK из [Releases](https://github.com/creator-mine/lm-chat/releases).
-Полностью: [Updating](https://github.com/creator-mine/lm-chat/wiki/Updating).
+Вручную — скачать APK из [Releases](https://github.com/Lumen-Bridge/Lumen-Bridge-App/releases).
+Полностью: [Updating](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Updating).
 
 ## Почему модель загружается не на 100% GPU?
 
 LM Studio подбирает оффлоад под свободную видеопамять. Часть слоёв остаётся на
 CPU — это нормально. Принудительно задать `--gpu max` можно через
-[мостик](https://github.com/creator-mine/lm-chat/wiki/Bridge), но при нехватке VRAM
+[мостик](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Bridge), но при нехватке VRAM
 загрузка может упасть. Оценка: `lms load <модель> --gpu max --estimate-only`.
 
 ## Почему ответ обрывается, когда я сворачиваю приложение?
@@ -39,7 +39,7 @@ wake lock (переключатель **«Продолжать в фоне»**).
 
 Нет. Без него чат, история, изображения и статистика работают как обычно.
 Мостик нужен для принудительного оффлоада на GPU, оценки памяти и фоновых
-заданий. См. [Bridge](https://github.com/creator-mine/lm-chat/wiki/Bridge).
+заданий. См. [Bridge](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Bridge).
 
 ## Можно ли использовать не LM Studio?
 
@@ -59,7 +59,7 @@ OpenAI Responses API и Anthropic Messages. Нативный контекст, T
 
 История хранится в приватном каталоге приложения. При удалении приложения
 Android стирает её вместе с данными. Восстановить можно только из экспорта.
-На Windows данные лежат в `%APPDATA%\LM Chat\lm_chat` и при удалении приложения
+На Windows данные лежат в `%APPDATA%\Lumen Bridge\lm_chat` и при удалении приложения
 не удаляются.
 
 ## Где хранятся API-токены?
@@ -79,7 +79,7 @@ Android стирает её вместе с данными. Восстанови
 
 LM Studio по умолчанию отдаёт HTTP, а для домашней сети это проще. Трафик при
 этом не шифруется: токены и чаты видны в локальной сети. Подробнее — в
-[Security](https://github.com/creator-mine/lm-chat/wiki/Security).
+[Security](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Security).
 
 ## Почему приложение не подключается к серверу?
 

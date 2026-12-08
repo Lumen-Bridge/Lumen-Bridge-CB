@@ -1,5 +1,9 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:path_provider/path_provider.dart';
 
 class ServerSecrets {
   const ServerSecrets({
@@ -27,6 +31,10 @@ class ServerSecrets {
 abstract class SecretStore {
   Future<bool> isAvailable();
 
+  /// True when the platform keystore protects the secrets. A private file
+  /// fallback is still available, but the UI should say so.
+  bool get isSecure;
+
   Future<ServerSecrets> read(String serverId);
 
   Future<void> write(String serverId, ServerSecrets secrets);
@@ -47,6 +55,9 @@ class SecureSecretStore implements SecretStore {
 
   final FlutterSecureStorage storage;
   bool? _available;
+
+  @override
+  bool get isSecure => true;
 
   static String _apiKey(String id) => 'lm_chat.$id.apiKey';
   static String _bridgeToken(String id) => 'lm_chat.$id.bridgeToken';
@@ -137,11 +148,202 @@ class SecureSecretStore implements SecretStore {
   Future<void> deleteSecret(String key) => storage.delete(key: _rawKey(key));
 }
 
+/// Private JSON file used when the platform has no Secret Service.
+///
+/// Linux desktops without gnome-keyring, KWallet or another
+/// `org.freedesktop.secrets` provider would otherwise lose every token after
+/// a restart. The file is written atomically with mode 0600; on Windows the
+/// profile directory ACL applies instead.
+class FileSecretStore implements SecretStore {
+  FileSecretStore(this.file);
+
+  final File file;
+  Map<String, String>? _values;
+
+  @override
+  bool get isSecure => false;
+
+  Future<Map<String, String>> _load() async {
+    final cached = _values;
+    if (cached != null) return cached;
+    Map<String, String> values = {};
+    try {
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is Map) {
+        values = decoded.map(
+          (key, value) => MapEntry(key.toString(), value.toString()),
+        );
+      }
+    } catch (_) {
+      values = {};
+    }
+    _values = values;
+    return values;
+  }
+
+  Future<void> _flush() async {
+    final values = _values ?? {};
+    await file.parent.create(recursive: true);
+    final tmp = File('${file.path}.tmp');
+    await tmp.writeAsString(jsonEncode(values), flush: true);
+    if (!Platform.isWindows) {
+      try {
+        await Process.run('chmod', ['600', tmp.path]);
+      } catch (_) {
+        // chmod is best effort; the directory still belongs to the user.
+      }
+    }
+    await tmp.rename(file.path);
+  }
+
+  @override
+  Future<bool> isAvailable() async {
+    try {
+      await _load();
+      await _flush();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<ServerSecrets> read(String serverId) async {
+    final values = await _load();
+    return ServerSecrets(
+      apiKey: values['lm_chat.$serverId.apiKey'] ?? '',
+      bridgeToken: values['lm_chat.$serverId.bridgeToken'] ?? '',
+      pluginToken: values['lm_chat.$serverId.pluginToken'] ?? '',
+      relayToken: values['lm_chat.$serverId.relayToken'] ?? '',
+    );
+  }
+
+  Future<void> _put(String key, String value) async {
+    final values = await _load();
+    if (value.isEmpty) {
+      values.remove(key);
+    } else {
+      values[key] = value;
+    }
+    _values = values;
+    await _flush();
+  }
+
+  @override
+  Future<void> write(String serverId, ServerSecrets secrets) async {
+    await _put('lm_chat.$serverId.apiKey', secrets.apiKey);
+    await _put('lm_chat.$serverId.bridgeToken', secrets.bridgeToken);
+    await _put('lm_chat.$serverId.pluginToken', secrets.pluginToken);
+    await _put('lm_chat.$serverId.relayToken', secrets.relayToken);
+  }
+
+  @override
+  Future<void> delete(String serverId) async {
+    await write(
+      serverId,
+      const ServerSecrets(apiKey: '', bridgeToken: '', pluginToken: ''),
+    );
+  }
+
+  @override
+  Future<String?> readSecret(String key) async {
+    final values = await _load();
+    return values[key];
+  }
+
+  @override
+  Future<void> writeSecret(String key, String value) => _put(key, value);
+
+  @override
+  Future<void> deleteSecret(String key) => _put(key, '');
+}
+
+/// Uses the platform keystore when it is available and falls back to
+/// [FileSecretStore], then to memory. Methods never throw because of a missing
+/// Secret Service: relay login and settings keep working on minimal Linux
+/// desktops.
+class PlatformSecretStore implements SecretStore {
+  PlatformSecretStore({
+    FlutterSecureStorage? storage,
+    Future<File> Function()? fallbackFile,
+  }) : _secure = SecureSecretStore(storage ?? const FlutterSecureStorage()),
+       _fallbackFile = fallbackFile ?? _defaultFallbackFile;
+
+  final SecureSecretStore _secure;
+  final Future<File> Function() _fallbackFile;
+  final MemorySecretStore _memory = MemorySecretStore();
+
+  SecretStore? _active;
+  bool _secureMode = false;
+
+  static Future<File> _defaultFallbackFile() async {
+    final directory = await getApplicationSupportDirectory();
+    return File('${directory.path}${Platform.pathSeparator}secrets.json');
+  }
+
+  Future<SecretStore> _select() async {
+    final selected = _active;
+    if (selected != null) return selected;
+    if (await _secure.isAvailable()) {
+      _secureMode = true;
+      _active = _secure;
+      return _secure;
+    }
+    try {
+      final fallback = FileSecretStore(await _fallbackFile());
+      if (await fallback.isAvailable()) {
+        _active = fallback;
+        return fallback;
+      }
+    } catch (_) {
+      // Fall through to memory.
+    }
+    _active = _memory;
+    return _memory;
+  }
+
+  @override
+  bool get isSecure => _secureMode;
+
+  @override
+  Future<bool> isAvailable() async {
+    final selected = await _select();
+    return selected != _memory;
+  }
+
+  @override
+  Future<ServerSecrets> read(String serverId) async =>
+      (await _select()).read(serverId);
+
+  @override
+  Future<void> write(String serverId, ServerSecrets secrets) async =>
+      (await _select()).write(serverId, secrets);
+
+  @override
+  Future<void> delete(String serverId) async =>
+      (await _select()).delete(serverId);
+
+  @override
+  Future<String?> readSecret(String key) async =>
+      (await _select()).readSecret(key);
+
+  @override
+  Future<void> writeSecret(String key, String value) async =>
+      (await _select()).writeSecret(key, value);
+
+  @override
+  Future<void> deleteSecret(String key) async =>
+      (await _select()).deleteSecret(key);
+}
+
 /// In-memory store used by tests. It keeps secrets for the lifetime of the
 /// process and never persists them.
 class MemorySecretStore implements SecretStore {
   final Map<String, ServerSecrets> _values = {};
   final Map<String, String> _raw = {};
+
+  @override
+  bool get isSecure => true;
 
   @override
   Future<bool> isAvailable() async => true;

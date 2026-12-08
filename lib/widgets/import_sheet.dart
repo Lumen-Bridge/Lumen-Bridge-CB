@@ -60,7 +60,7 @@ class _ImportSheetState extends State<_ImportSheet> {
                 padding: EdgeInsets.zero,
                 children: [
                   Text(
-                    'История, серверы и шаблоны промптов из JSON-файла LM Chat.',
+                    'История, серверы и шаблоны промптов из JSON-файла Lumen Bridge.',
                     style: Theme.of(context).textTheme.bodySmall
                         ?.copyWith(color: scheme.onSurfaceVariant),
                   ),

@@ -1,7 +1,7 @@
 # colibri
 
 [colibri](https://github.com/JustVugg/colibri) — открытый движок для больших
-MoE-моделей. LM Chat подключается к нему по OpenAI-совместимому API, поэтому
+MoE-моделей. Lumen Bridge подключается к нему по OpenAI-совместимому API, поэтому
 LM Studio для работы не нужен.
 
 ## Что поддерживается
@@ -30,7 +30,7 @@ coli serve --model /path/to/model --host 0.0.0.0 --port 8000 --api-key secret
 `--host 0.0.0.0` нужен, чтобы сервер был доступен по локальной сети.
 `--api-key` обязателен для не-loopback адреса.
 
-В LM Chat:
+В Lumen Bridge:
 
 1. «Новый сервер» → тип **Авто** (или **colibri**).
 2. Адрес: `http://192.168.1.50:8000` — без `/v1`.
@@ -42,7 +42,7 @@ coli serve --model /path/to/model --host 0.0.0.0 --port 8000 --api-key secret
 
 ## Запуск одной командой (Linux)
 
-В каталоге LM Chat:
+В каталоге Lumen Bridge:
 
 ```bash
 ./start.sh
@@ -53,7 +53,7 @@ coli serve --model /path/to/model --host 0.0.0.0 --port 8000 --api-key secret
 параметры: `--model PATH`, `--models-dir DIR`, `--coli PATH`, `--port 8000`,
 `--host 0.0.0.0`, `--api-key KEY`, `--allowed-host HOST`, `--no-colibri`,
 `--keep-colibri`, `--yes`. По умолчанию сервис, запущенный скриптом,
-останавливается при выходе из LM Chat.
+останавливается при выходе из Lumen Bridge.
 
 Для телефона запускайте с `--host 0.0.0.0`: скрипт сгенерирует API-токен,
 добавит LAN-адреса в `--allowed-host` и напечатает токен. Адрес в приложении:
@@ -110,7 +110,7 @@ coli serve --model /path/to/model --host 0.0.0.0 --port 8000 --api-key secret
    hostname -I
    ```
 
-3. В LM Chat на телефоне добавьте сервер:
+3. В Lumen Bridge на телефоне добавьте сервер:
 
    - тип: **Авто** или **colibri**;
    - адрес: `http://192.168.1.50:8000` — без `/v1`;
@@ -188,7 +188,7 @@ colibri держит одну модель за раз, поэтому при в
 Они вызывают `start-official-prompt.sh`, который показывает диалог:
 
 ```
-Запустить colibri и LM Chat?
+Запустить colibri и Lumen Bridge?
 ```
 
 - **Запустить** — запускает systemd-сервис с `start-official.sh`;
@@ -327,7 +327,7 @@ POST /chat/<id>/cancel         -> остановить
 `coli serve` обслуживает одну модель на процесс. Чтобы переключить модель:
 
 - запустите второй `coli serve` на другом порту и добавьте его как отдельный
-  сервер в LM Chat; или
+  сервер в Lumen Bridge; или
 - остановите текущий сервер и запустите новый с другим `--model`.
 
 Модель и контекст задаются при запуске, а не через API. Поэтому меню «Запуск

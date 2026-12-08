@@ -9,7 +9,7 @@ import 'l10n.dart';
 ///
 /// The app has no direct access to the plugin workspace, but `fs_write`
 /// arguments contain the complete file content, so it can offer the same file
-/// for download on the device that runs LM Chat.
+/// for download on the device that runs Lumen Bridge.
 class ToolFileSaver {
   ToolFileSaver._();
 

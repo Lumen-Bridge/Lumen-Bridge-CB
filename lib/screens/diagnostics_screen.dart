@@ -97,7 +97,7 @@ class DiagnosticsScreen extends StatelessWidget {
                           ),
                           _InfoRow(
                             label: 'Версия',
-                            value: 'LM Chat $appVersionLabel',
+                            value: 'Lumen Bridge $appVersionLabel',
                           ),
                           const SizedBox(height: 4),
                           Text(

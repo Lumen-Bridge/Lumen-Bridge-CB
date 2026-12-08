@@ -251,6 +251,9 @@ void main() {
 
 class _UnavailableSecretStore implements SecretStore {
   @override
+  bool get isSecure => false;
+
+  @override
   Future<bool> isAvailable() async => false;
 
   @override

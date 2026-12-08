@@ -2397,7 +2397,7 @@ class SchemaTooNewException implements Exception {
 
   @override
   String toString() =>
-      'История создана более новой версией LM Chat (schema $version)';
+      'История создана более новой версией Lumen Bridge (schema $version)';
 }
 
 class AppData {

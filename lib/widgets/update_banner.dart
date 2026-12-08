@@ -207,7 +207,7 @@ class _UpdateSheet extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            L10n.t('Обновление LM Chat'),
+            L10n.t('Обновление Lumen Bridge'),
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 6),

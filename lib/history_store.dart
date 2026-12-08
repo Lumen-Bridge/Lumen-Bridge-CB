@@ -13,7 +13,7 @@ import 'secret_store.dart';
 /// encoding and secret migration to the secure store.
 class HistoryStore {
   HistoryStore({SecretStore? secretStore, this.onStatus})
-    : _secretStore = secretStore ?? SecureSecretStore();
+    : _secretStore = secretStore ?? PlatformSecretStore();
 
   final SecretStore _secretStore;
   SecretStore get secretStore => _secretStore;
@@ -29,6 +29,7 @@ class HistoryStore {
   bool _secretsAvailable = false;
   bool _secretsDirty = false;
   bool _warnedNoKeystore = false;
+  bool _warnedFallbackStore = false;
   bool _readOnly = false;
   Timer? _saveTimer;
   Future<void> _saveChain = Future<void>.value();
@@ -47,7 +48,7 @@ class HistoryStore {
       _readOnly = true;
       onStatus?.call(
         L10n.tf(
-          'История создана более новой версией LM Chat: {version}. '
+          'История создана более новой версией Lumen Bridge: {version}. '
           'Обновите приложение.',
           {'version': error.version},
         ),
@@ -79,6 +80,23 @@ class HistoryStore {
       onStatus?.call(
         L10n.t(
           'Безопасное хранилище недоступно: токены не сохранятся после перезапуска.',
+        ),
+      );
+    }
+    if (_secretsAvailable &&
+        !_secretStore.isSecure &&
+        !_warnedFallbackStore &&
+        data.servers.any(
+          (server) =>
+              server.apiKey.isNotEmpty ||
+              server.bridgeToken.isNotEmpty ||
+              server.pluginToken.isNotEmpty ||
+              server.relayToken.isNotEmpty,
+        )) {
+      _warnedFallbackStore = true;
+      onStatus?.call(
+        L10n.t(
+          'Системный keyring недоступен: токены хранятся в приватном файле с правами 600.',
         ),
       );
     }
@@ -127,19 +145,29 @@ class HistoryStore {
     if (_readOnly) return Future<void>.value();
     final next = _saveChain.then((_) async {
       await _syncSecretsIfNeeded();
-      if (!_secretsAvailable &&
-          !_warnedNoKeystore &&
-          data.servers.any(
-            (server) =>
-                server.apiKey.isNotEmpty ||
-                server.bridgeToken.isNotEmpty ||
-                server.pluginToken.isNotEmpty ||
-                server.relayToken.isNotEmpty,
-          )) {
+      final hasTokens = data.servers.any(
+        (server) =>
+            server.apiKey.isNotEmpty ||
+            server.bridgeToken.isNotEmpty ||
+            server.pluginToken.isNotEmpty ||
+            server.relayToken.isNotEmpty,
+      );
+      if (!_secretsAvailable && !_warnedNoKeystore && hasTokens) {
         _warnedNoKeystore = true;
         onStatus?.call(
           L10n.t(
             'Безопасное хранилище недоступно: токены не сохранятся после перезапуска.',
+          ),
+        );
+      }
+      if (_secretsAvailable &&
+          !_secretStore.isSecure &&
+          !_warnedFallbackStore &&
+          hasTokens) {
+        _warnedFallbackStore = true;
+        onStatus?.call(
+          L10n.t(
+            'Системный keyring недоступен: токены хранятся в приватном файле с правами 600.',
           ),
         );
       }

@@ -292,7 +292,7 @@ class SyncService extends ChangeNotifier implements SyncServerDelegate {
       throw SyncException(info['error']?.toString() ?? 'Устройство недоступно');
     }
     if (info['protocol'] != syncProtocolVersion) {
-      throw SyncException('Обновите LM Chat на обоих устройствах');
+      throw SyncException('Обновите Lumen Bridge на обоих устройствах');
     }
     final deviceId = info['deviceId']?.toString() ?? '';
     final publicKey = syncUnb64(info['publicKey']?.toString() ?? '');

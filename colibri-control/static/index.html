@@ -18,6 +18,7 @@
     </div>
     <nav class="nav">
       <button class="nav-item active" data-view="overview"><span>◈</span>Обзор</button>
+      <button class="nav-item" data-view="server"><span>▤</span>Сервер</button>
       <button class="nav-item" data-view="models"><span>▦</span>Нейросети</button>
       <button class="nav-item" data-view="relay"><span>⇄</span>Relay</button>
       <button class="nav-item" data-view="logs"><span>≡</span>Логи</button>
@@ -65,6 +66,36 @@
       <div class="card job-card" id="overview-job" hidden>
         <div class="section-head"><h2>Текущее задание</h2></div>
         <div id="overview-job-body"></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-server">
+      <div class="cards" id="server-cards"></div>
+      <div class="grid two">
+        <div class="card">
+          <div class="section-head">
+            <h2>Службы</h2>
+            <button class="button small" id="server-refresh">Обновить</button>
+          </div>
+          <div id="server-services" class="list"></div>
+        </div>
+        <div class="card">
+          <div class="section-head"><h2>Движок</h2></div>
+          <div id="server-engine" class="list"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="section-head"><h2>Видеокарта</h2></div>
+        <div id="server-gpu" class="list"></div>
+      </div>
+      <div class="card">
+        <div class="section-head"><h2>Резервная копия конфига</h2></div>
+        <p class="hint">В файл попадут настройки панели, включая пароли relay. Храните его в защищённом месте.</p>
+        <div class="actions">
+          <button class="button" id="config-backup">Скачать конфиг</button>
+          <label class="button" for="config-restore">Восстановить из файла</label>
+          <input id="config-restore" type="file" accept="application/json,.json" hidden>
+        </div>
       </div>
     </section>
 
@@ -164,7 +195,9 @@
               <option value="proxy">Прокси</option>
               <option value="engine">Движок colibri</option>
               <option value="control">Панель</option>
+              <option value="relay">Агент relay</option>
             </select>
+            <a class="button small" id="log-download" href="/api/logs/download?name=proxy">Скачать</a>
             <button class="button small" id="log-refresh">Обновить</button>
           </div>
         </div>
@@ -228,6 +261,6 @@
   </div>
 </div>
 
-<script src="/app.js?v=4"></script>
+<script src="/app.js?v=5"></script>
 </body>
 </html>

@@ -9,6 +9,8 @@
   "coli_bin": "~/colibri/c/coli",
   "proxy_url": "http://127.0.0.1:8000",
   "proxy_service": "lm-colibri-proxy.service",
+  "control_service": "colibri-control.service",
+  "relay_agent_service": "lm-relay-agent.service",
   "image_max_dimension": 512,
   "vision_max_tokens": 0,
   "thinking": "auto",

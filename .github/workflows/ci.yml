@@ -44,9 +44,8 @@ jobs:
       - name: Dependency report
         run: flutter pub outdated || true
 
-      # The fork does not build an Android APK: releases attach the official
-      # lm-chat-universal.apk from creator-mine/lm-chat. Desktop builds are
-      # covered by the Windows job and by release.yml.
+      # Release APK, Windows and Linux builds live in Lumen-Bridge-App.
+      # This job only proves that the source builds on a desktop runner.
 
   windows:
     runs-on: windows-latest

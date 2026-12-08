@@ -45,5 +45,5 @@ fi
 
 echo "Next:"
 echo "  cd Github/Repo"
-echo "  git remote add origin git@github.com:creator-mine/lm-chat.git"
+echo "  git remote add origin git@github.com:Lumen-Bridge/Lumen-Bridge-CB.git"
 echo "  git push -u origin main"

@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Colibri-LMChat are documented here. The project follows
+All notable changes to Lumen Bridge are documented here. The project follows
 the fork's release scheme:
 
 ```
@@ -14,6 +14,32 @@ v2.5.0-FC1
 
 A newer base always wins. Inside one base the new type/area tags sort after
 the legacy `r`/`c`/`W` tags, so `2.5.0-FC1` is offered over `0.1.1-c3`.
+
+## v2.5.0-FC4 — 2026-12-08
+
+### Changed
+
+- Moved to the `Lumen-Bridge` organization: application and panel in
+  `Lumen-Bridge-CB`, installers in `Lumen-Bridge-App`, relay in
+  `Lumen-Bridge-Relay`.
+- Renamed the application to **Lumen Bridge**. The Android package stays
+  `app.lmchat`, so existing installs upgrade in place.
+- App releases are built by CI in `Lumen-Bridge-App`; Windows installers and
+  portable archives are published again.
+
+### Added
+
+- Colibri Control "Server" view: CPU, RAM, swap, disk and NVIDIA GPU metrics,
+  systemd service status and restart, engine details, config backup/restore,
+  log download and the relay agent log.
+
+### Fixed
+
+- Linux without a Secret Service no longer shows
+  `PlatformException(Libsecret …)`: tokens fall back to a private `0600`
+  file instead of being lost.
+- The updater now reads `Lumen-Bridge/Lumen-Bridge-App` releases and accepts
+  both `lumen-bridge-*` and legacy `lm-chat-*` asset names.
 
 ## v2.5.0-FC3 — 2026-12-08
 

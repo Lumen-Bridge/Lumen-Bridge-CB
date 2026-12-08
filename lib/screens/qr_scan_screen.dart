@@ -73,7 +73,7 @@ class _QrScanScreenState extends State<QrScanScreen> {
                 borderRadius: BorderRadius.circular(10),
               ),
               child: const Text(
-                'Наведите камеру на QR-код сервера LM Chat',
+                'Наведите камеру на QR-код сервера Lumen Bridge',
                 style: TextStyle(color: Colors.white, fontSize: 13),
                 textAlign: TextAlign.center,
               ),

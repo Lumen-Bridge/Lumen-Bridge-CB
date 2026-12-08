@@ -111,7 +111,7 @@ class AppDrawer extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'LM Chat',
+                        'Lumen Bridge',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       Row(

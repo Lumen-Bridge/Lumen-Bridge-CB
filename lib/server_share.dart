@@ -156,7 +156,7 @@ class ServerShareCodec {
     final matches = RegExp(r'LMSRV(S?)(Z?)1\.([A-Za-z0-9_-]+)')
         .allMatches(text);
     if (matches.isEmpty) {
-      throw ServerShareException('Это не код сервера LM Chat');
+      throw ServerShareException('Это не код сервера Lumen Bridge');
     }
     final match = matches.last;
     final gzipEncoded = match.group(2) == 'Z';
@@ -191,11 +191,11 @@ class ServerShareCodec {
     }
     final json = Map<String, dynamic>.from(decoded);
     if (json['kind'] != kind) {
-      throw ServerShareException('Это не код сервера LM Chat');
+      throw ServerShareException('Это не код сервера Lumen Bridge');
     }
     final formatVersion = (json['version'] as num?)?.toInt() ?? 0;
     if (formatVersion > version) {
-      throw ServerShareException('Обновите LM Chat на обоих устройствах');
+      throw ServerShareException('Обновите Lumen Bridge на обоих устройствах');
     }
     final mode = json['mode'] == ServerShareMode.withRelay.name
         ? ServerShareMode.withRelay

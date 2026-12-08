@@ -57,7 +57,7 @@ class LmChatApp extends StatelessWidget {
       (state) => state.data.uiDensity,
     );
     return MaterialApp(
-      title: 'LM Chat',
+      title: 'Lumen Bridge',
       navigatorKey: navigatorKey,
       debugShowCheckedModeBanner: false,
       theme: buildTheme(

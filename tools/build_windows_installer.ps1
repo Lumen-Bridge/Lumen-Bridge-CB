@@ -19,12 +19,12 @@ $numericParts = (($version -split '-')[0] -split '\.')
 while ($numericParts.Count -lt 3) { $numericParts += '0' }
 $numericVersion = (($numericParts[0..2] -join '.') + '.0')
 
-$publisher = $env:LMCHAT_WINDOWS_PUBLISHER
+$publisher = if ($env:LUMEN_BRIDGE_WINDOWS_PUBLISHER) { $env:LUMEN_BRIDGE_WINDOWS_PUBLISHER } else { $env:LMCHAT_WINDOWS_PUBLISHER }
 if ($env:LMCHAT_SIGN_CERT -and [string]::IsNullOrWhiteSpace($publisher)) {
-    throw 'Set LMCHAT_WINDOWS_PUBLISHER so the updater can pin the signing publisher.'
+    throw 'Set LUMEN_BRIDGE_WINDOWS_PUBLISHER so the updater can pin the signing publisher.'
 }
 
-Write-Host "LM Chat ${version}: building Windows release..."
+Write-Host "Lumen Bridge ${version}: building Windows release..."
 $buildArgs = @('build', 'windows', '--release')
 if (-not [string]::IsNullOrWhiteSpace($publisher)) {
     $buildArgs += "--dart-define=LM_CHAT_WINDOWS_PUBLISHER=$publisher"
@@ -50,7 +50,7 @@ if ($LASTEXITCODE -ne 0) {
     throw 'Installer build failed'
 }
 
-$installer = "dist\lm-chat-setup-$version.exe"
+$installer = "dist\lumen-bridge-setup-$version.exe"
 if ($env:LMCHAT_SIGN_CERT) {
     Write-Host "Signing $installer with certificate $env:LMCHAT_SIGN_CERT..."
     & signtool sign /sha1 $env:LMCHAT_SIGN_CERT /fd SHA256 `
@@ -59,7 +59,7 @@ if ($env:LMCHAT_SIGN_CERT) {
         throw 'signtool failed; the installer must not be published unsigned'
     }
 } else {
-    Write-Warning 'Installer is unsigned. Auto-update rejects unsigned installers.'
+    Write-Warning 'Installer is unsigned: it works for manual installation, but Windows auto-update requires Authenticode.'
 }
 
 Write-Host "Done: $installer"

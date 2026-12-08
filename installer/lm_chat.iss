@@ -1,22 +1,22 @@
-; LM Chat — установщик для Windows.
+; Lumen Bridge — установщик для Windows.
 ; Сборка: ISCC.exe installer\lm_chat.iss
-; Результат: dist\lm-chat-setup-<версия>.exe
+; Результат: dist\lumen-bridge-setup-<версия>.exe
 
-#define MyAppName "LM Chat"
+#define MyAppName "Lumen Bridge"
 #ifndef MyAppVersion
 #define MyAppVersion "1.8.0"
 #endif
 #ifndef MyAppVersionNumeric
 #define MyAppVersionNumeric "1.8.0.0"
 #endif
-#define MyAppExeName "LM Chat.exe"
+#define MyAppExeName "Lumen Bridge.exe"
 
 [Setup]
 AppId={{B5E3A0C4-9D7F-4A62-8D0B-2F6C1E9A4B73}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
-AppPublisher=LM Chat Contributors
+AppPublisher=Lumen Bridge Contributors
 DefaultDirName={localappdata}\Programs\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
@@ -25,7 +25,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir=..\dist
-OutputBaseFilename=lm-chat-setup-{#MyAppVersion}
+OutputBaseFilename=lumen-bridge-setup-{#MyAppVersion}
 SetupIconFile=..\windows\runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/ultra64
@@ -35,7 +35,7 @@ SetupLogging=yes
 CloseApplications=yes
 RestartApplications=no
 VersionInfoVersion={#MyAppVersionNumeric}
-VersionInfoCompany=LM Chat Contributors
+VersionInfoCompany=Lumen Bridge Contributors
 VersionInfoDescription={#MyAppName} installer
 VersionInfoProductName={#MyAppName}
 VersionInfoProductVersion={#MyAppVersionNumeric}

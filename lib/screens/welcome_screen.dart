@@ -310,7 +310,7 @@ class _IntroPanel extends StatelessWidget {
         ),
         const SizedBox(height: 22),
         Text(
-          'LM Chat',
+          'Lumen Bridge',
           textAlign: wide ? TextAlign.start : TextAlign.center,
           style: Theme.of(context).textTheme.displaySmall,
         ),

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Version and release helper for the Colib-LMChat fork.
+"""Version and release helper for Lumen Bridge.
 
 Release tag format:
 
@@ -72,8 +72,16 @@ AREA_LABEL = {
 }
 ASSET_NAMES = {
     "android": re.compile(r"^lm-chat-universal\.apk$"),
-    "fork": re.compile(r"^lm-chat-fork-.*\.apk$"),
-    "linux": re.compile(r"^lm-chat-.*linux-x64\.tar\.gz$"),
+    "fork": re.compile(
+        r"^(?:lumen-bridge-\d+\.\d+\.\d+[0-9A-Za-z._-]*|lm-chat-fork-.*)\.apk$"
+    ),
+    "linux": re.compile(
+        r"^(?:lumen-bridge|lm-chat)(?:-[0-9A-Za-z._-]+)?-linux-x64\.tar\.gz$"
+    ),
+    "windows": re.compile(r"^(?:lumen-bridge|lm-chat)-setup-.*\.exe$"),
+    "windows_portable": re.compile(
+        r"^(?:lumen-bridge|lm-chat)-windows-x64\.zip$"
+    ),
 }
 
 

@@ -90,11 +90,11 @@ class SyncBundle {
 
   factory SyncBundle.fromJson(Map<String, dynamic> json) {
     if (json['kind'] != kind) {
-      throw SyncException('Это не файл синхронизации LM Chat');
+      throw SyncException('Это не файл синхронизации Lumen Bridge');
     }
     final version = (json['formatVersion'] as num?)?.toInt() ?? 0;
     if (version > formatVersion) {
-      throw SyncException('Обновите LM Chat на обоих устройствах');
+      throw SyncException('Обновите Lumen Bridge на обоих устройствах');
     }
     final protocol = (json['protocol'] as num?)?.toInt() ?? 0;
     if (protocol != syncProtocolVersion) {

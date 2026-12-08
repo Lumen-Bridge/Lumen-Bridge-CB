@@ -1,11 +1,11 @@
 # Удалённый доступ через relay
 
-Relay из `tools/lm-relay` открывает LM Studio вне локальной сети: агент на
+Relay из [Lumen-Bridge-Relay](https://github.com/Lumen-Bridge/Lumen-Bridge-Relay) открывает LM Studio вне локальной сети: агент на
 машине с LM Studio держит исходящее WSS-соединение, а приложение ходит на
 `https://relay.example.com/d/<device>/…`.
 
 Подробная установка:
-[tools/lm-relay/README.md](https://github.com/creator-mine/lm-chat/blob/main/tools/lm-relay/README.md).
+[README Lumen-Bridge-Relay](https://github.com/Lumen-Bridge/Lumen-Bridge-Relay#readme).
 
 ## Режимы подключения
 
@@ -32,7 +32,7 @@ Relay из `tools/lm-relay` открывает LM Studio вне локально
 Пароль в приложении не сохраняется, refresh-токен лежит в защищённом хранилище.
 Можно добавить несколько relay-аккаунтов. Подробная инструкция, привязка
 компьютера и автозапуск агента — на странице
-[«Аккаунты relay»](https://github.com/creator-mine/lm-chat/wiki/Accounts).
+[«Аккаунты relay»](https://github.com/Lumen-Bridge/Lumen-Bridge-CB/wiki/Accounts).
 
 ## Панель relay
 

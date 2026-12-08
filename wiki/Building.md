@@ -50,27 +50,33 @@ git tag v2.5.0-FC2
 git push origin main --tags
 ```
 
-Тег запускает workflow `.github/workflows/release.yml`: он собирает APK
-форка и Linux-архив, скачивает официальный `lm-chat-universal.apk` из
-upstream, считает SHA-256 и публикует GitHub Release. Windows-установщики в
-релизы не входят.
+Тег и команда `tools/release.sh <тег>` запускают workflow **Release** в
+[Lumen-Bridge-App](https://github.com/Lumen-Bridge/Lumen-Bridge-App). Он
+собирает APK, Windows-установщик, portable zip и Linux-архив, скачивает
+официальный `lm-chat-universal.apk` из upstream, считает SHA-256 и публикует
+GitHub Release. Исходники и версия остаются в CB-репозитории.
+
+Relay-бинарники собираются и публикуются отдельно в
+[Lumen-Bridge-Relay](https://github.com/Lumen-Bridge/Lumen-Bridge-Relay).
 
 ## Что попадает в релиз
 
 | Файл | Источник |
 |---|---|
-| `lm-chat-fork-<версия>.apk` | сборка форка, подпись форка |
+| `lumen-bridge-<версия>.apk` | сборка Lumen Bridge, подпись форка |
 | `lm-chat-universal.apk` | официальный APK upstream, без изменений |
-| `lm-chat-<версия>-linux-x64.tar.gz` | Linux-архив форка |
+| `lumen-bridge-setup-<версия>.exe` | Windows-установщик Inno Setup |
+| `lumen-bridge-windows-x64.zip` | Windows portable |
+| `lumen-bridge-<версия>-linux-x64.tar.gz` | Linux-архив |
 | `SHA256SUMS`, `SHA256SUMS-fork`, `update.json` | контрольные суммы и манифест |
 
-Android-updater форка выбирает только `lm-chat-fork-*.apk`. Официальный
+Android-updater форка выбирает только `lumen-bridge-*.apk`. Официальный
 `lm-chat-universal.apk` прикладывается для пользователей upstream и не
 предлагается как обновление форка.
 
 ## Секреты
 
-Android-подпись форка — обязательны:
+Android-секреты хранятся в **Lumen-Bridge-App** и обязательны для релиза:
 
 | Секрет | Значение |
 |---|---|
@@ -79,17 +85,9 @@ Android-подпись форка — обязательны:
 | `ANDROID_KEY_ALIAS` | alias ключа |
 | `ANDROID_KEY_PASSWORD` | пароль ключа |
 
-Windows — опционально:
-
-| Секрет | Значение |
-|---|---|
-| `WINDOWS_PFX_BASE64` | PFX с приватным ключом в base64 |
-| `WINDOWS_PFX_PASSWORD` | пароль PFX |
-| `WINDOWS_PUBLISHER` | Subject сертификата |
-| `WINDOWS_SIGN_CERT` | SHA-1 thumbprint |
-
-Windows-секреты нужны только для ручной сборки установщика; в релизы он не
-входит.
+Windows-установщик в CI собирается без подписи Authenticode. Для
+автоматического обновления Windows его нужно подписывать отдельно; секреты
+подписи в текущий workflow не входят.
 
 Base64 для keystore:
 
@@ -118,14 +116,14 @@ universal-APK воспринимается как понижение верси�
 .\tools\build_windows_installer.ps1
 ```
 
-Результат: `dist/lm-chat-setup-<версия>.exe`. Установщик не публикуется в
-GitHub Releases.
+Результат: `dist/lumen-bridge-setup-<версия>.exe`. В обычном релизе этот файл
+собирает CI Lumen-Bridge-App; локальная сборка нужна для проверки или подписи.
 
 ## Linux
 
 ```bash
 flutter build linux --release
-tar -czf "dist/lm-chat-$(cat VERSION)-linux-x64.tar.gz" \
+tar -czf "dist/lumen-bridge-$(cat VERSION)-linux-x64.tar.gz" \
   -C build/linux/x64/release/bundle .
 ```
 

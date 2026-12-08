@@ -32,7 +32,7 @@
   `LM Relay Agent` в Планировщике Windows.
 - **TLS/сертификат** — relay должен использовать HTTPS; HTTP разрешён только
   для loopback. Для самоподписанного IP-варианта нужен `ca_file` у агента.
-- Быстрая проверка: `RELAY=... TOKEN=... bash tools/lm-relay/smoke.sh`.
+- Быстрая проверка: `RELAY=... TOKEN=... bash smoke.sh`.
 
 ### Привязка агента и аккаунт
 

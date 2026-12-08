@@ -117,8 +117,8 @@ class _ServerShareSheetState extends State<_ServerShareSheet> {
         ShareParams(
           text: '$code$warning',
           subject: widget.all
-              ? L10n.t('Серверы LM Chat')
-              : L10n.t('Сервер LM Chat'),
+              ? L10n.t('Серверы Lumen Bridge')
+              : L10n.t('Сервер Lumen Bridge'),
         ),
       );
     } catch (_) {

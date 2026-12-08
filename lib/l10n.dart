@@ -1,4 +1,4 @@
-/// Minimal runtime localization for LM Chat.
+/// Minimal runtime localization for Lumen Bridge.
 ///
 /// Strings are keyed by their Russian source text. Widgets use [L10nText],
 /// which translates `Text.data` automatically; non-widget code calls [t] or
@@ -104,8 +104,8 @@ class L10n {
     'Сообщений: {count}': 'Messages: {count}',
     'Изображения: {size}': 'Images: {size}',
     'Импорт истории': 'Import history',
-    'История, серверы и шаблоны промптов из JSON-файла LM Chat.':
-        'History, servers and prompt templates from an LM Chat JSON file.',
+    'История, серверы и шаблоны промптов из JSON-файла Lumen Bridge.':
+        'History, servers and prompt templates from an Lumen Bridge JSON file.',
     'Что импортировать': 'What to import',
     'Архивные чаты': 'Archived chats',
     'Пропускать уже существующие чаты': 'Skip chats that already exist',
@@ -708,8 +708,8 @@ class L10n {
     'Код сервера скопирован': 'Server code copied',
     'Содержит токен доступа. Передавайте только доверенным.':
         'Contains an access token. Share only with trusted people.',
-    'Серверы LM Chat': 'LM Chat servers',
-    'Сервер LM Chat': 'LM Chat server',
+    'Серверы Lumen Bridge': 'Lumen Bridge servers',
+    'Сервер Lumen Bridge': 'Lumen Bridge server',
     'Нет серверов для этого варианта': 'No servers for this variant',
     'Добавить сервер по коду': 'Add a server by code',
     'Вставьте код или сообщение с кодом LMSRV1…':
@@ -731,8 +731,8 @@ class L10n {
     'Импорт завершён': 'Import complete',
     'Импортировать по коду': 'Import by code',
     'Сканировать QR': 'Scan QR',
-    'Наведите камеру на QR-код сервера LM Chat':
-        'Point the camera at the LM Chat server QR code',
+    'Наведите камеру на QR-код сервера Lumen Bridge':
+        'Point the camera at the Lumen Bridge server QR code',
     'Выберите раздел': 'Select a section',
     'Профиль сохранён': 'Profile saved',
     'Не удалось прочитать профиль': 'Could not read the profile',
@@ -742,6 +742,7 @@ class L10n {
         'Could not save the profile: {error}',
     'Безопасное хранилище недоступно: токены не сохранятся после перезапуска.':
         'Secure storage is unavailable: tokens will not survive a restart.',
+    'Системный keyring недоступен: токены хранятся в приватном файле с правами 600.': 'The system keyring is unavailable: tokens are stored in a private file with mode 600.',
     'Не удалось сохранить токены в безопасном хранилище.':
         'Could not save tokens to secure storage.',
     'Не удалось удалить токены из истории: {error}':
@@ -758,7 +759,7 @@ class L10n {
     'Доступно обновление {version}': 'Update available: {version}',
     'Обновить приложение': 'Update app',
     'Позже': 'Later',
-    'Обновление LM Chat': 'LM Chat update',
+    'Обновление Lumen Bridge': 'Lumen Bridge update',
     'Новая версия: {version}': 'New version: {version}',
     'Текущая версия: {version}': 'Current version: {version}',
     'Выбрать версию или проверить обновления':
@@ -789,7 +790,8 @@ class L10n {
     'Файл скачивается с GitHub и проверяется по SHA-256 перед установкой.': 'The file is downloaded from GitHub and verified with SHA-256 before installation.',
     'Не удалось применить профиль: {error}':
         'Could not apply the profile: {error}',
-    'Это не файл профиля LM Chat': 'This is not an LM Chat profile file',
+    'Это не файл профиля Lumen Bridge':
+        'This is not an Lumen Bridge profile file',
     'В файле нет настроек профиля': 'The file has no profile settings',
     'Не выбран ни один раздел': 'No section selected',
     'Профиль применён': 'Profile applied',
@@ -974,7 +976,7 @@ class L10n {
     'Если телефон не подключается:': 'If the phone cannot connect:',
     'Управление:': 'Management:',
     'Мостик установлен и работает.': 'The bridge is installed and running.',
-    'Настройки для LM Chat:': 'Settings for LM Chat:',
+    'Настройки для Lumen Bridge:': 'Settings for Lumen Bridge:',
     'Адрес LM Studio :': 'LM Studio address:',
     'Адрес мостика   :': 'Bridge address  :',
     'Токен мостика   :': 'Bridge token    :',
@@ -1257,8 +1259,8 @@ class L10n {
         'File is too large to import (maximum 32 MB)',
     'Файл профиля слишком большой (максимум 32 МБ)':
         'Profile file is too large (maximum 32 MB)',
-    'История создана более новой версией LM Chat: {version}. Обновите приложение.':
-        'The history was created by a newer LM Chat version: {version}. '
+    'История создана более новой версией Lumen Bridge: {version}. Обновите приложение.':
+        'The history was created by a newer Lumen Bridge version: {version}. '
         'Update the app.',
     'Выбрать всё': 'Select all',
     'Забыть': 'Forget',
@@ -1314,9 +1316,9 @@ class L10n {
     'Чаты и вложения E2E между устройствами аккаунта':
         'E2E chats and attachments between account devices',
     'Сейчас': 'Now',
-    'Ключ ещё не пришёл. Откройте LM Chat на другом устройстве этого '
+    'Ключ ещё не пришёл. Откройте Lumen Bridge на другом устройстве этого '
             'аккаунта — оно передаст ключ автоматически.':
-        'The key has not arrived yet. Open LM Chat on another device of this '
+        'The key has not arrived yet. Open Lumen Bridge on another device of this '
         'account — it will transfer the key automatically.',
     'Ключ восстановления': 'Recovery key',
     'Ввести ключ': 'Enter key',
@@ -1346,9 +1348,9 @@ class L10n {
         'second device and enable sync — the key will arrive automatically.',
     'Включите синхронизацию через relay, чтобы увидеть устройства аккаунта.':
         'Enable relay sync to see the account devices.',
-    'Чтобы подключить ещё одно устройство: установите LM Chat, войдите в тот '
+    'Чтобы подключить ещё одно устройство: установите Lumen Bridge, войдите в тот '
             'же relay-аккаунт и включите синхронизацию.':
-        'To connect another device, install LM Chat, sign in to the same '
+        'To connect another device, install Lumen Bridge, sign in to the same '
         'relay account and enable sync.',
     'Безопасность и ключи': 'Security and keys',
     'Доступно после добавления relay-аккаунта':

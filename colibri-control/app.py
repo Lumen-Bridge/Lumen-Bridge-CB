@@ -39,7 +39,7 @@ CONFIG_PATH = Path(
 LOG_DIR = STATE_DIR / "jobs"
 TRASH_DIR = STATE_DIR / "trash"
 
-CONTROL_BUILD = "2026-12-07-4"
+CONTROL_BUILD = "2026-12-08-1"
 
 DEFAULT_CONFIG = {
     "host": "127.0.0.1",
@@ -57,6 +57,8 @@ DEFAULT_CONFIG = {
     "coli_bin": "~/colibri/c/coli",
     "proxy_url": "http://127.0.0.1:8000",
     "proxy_service": "lm-colibri-proxy.service",
+    "control_service": "colibri-control.service",
+    "relay_agent_service": "lm-relay-agent.service",
     "speed_interval_seconds": 30,
     "speed_min_tok_s": 0.3,
     "relay": {
@@ -1389,6 +1391,97 @@ def relay_snapshot(force: bool = False) -> dict:
 # --------------------------------------------------------------------------- #
 
 
+CPU_LOCK = threading.Lock()
+CPU_SAMPLE: tuple[float, int, int] | None = None
+GPU_LOCK = threading.Lock()
+GPU_CACHE: tuple[float, list[dict]] = (0.0, [])
+
+
+def _run_text(command: list[str], timeout: float = 4.0) -> str | None:
+    """Run a short diagnostic command and return stdout, or None."""
+    try:
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode != 0:
+        return None
+    return result.stdout
+
+
+def cpu_usage() -> float | None:
+    """CPU load between two panel polls, with load average fallback."""
+    global CPU_SAMPLE
+    cores = os.cpu_count() or 1
+    try:
+        line = Path("/proc/stat").read_text().splitlines()[0]
+        fields = [int(value) for value in line.split()[1:]]
+        total = sum(fields)
+        idle = fields[3] + (fields[4] if len(fields) > 4 else 0)
+    except (OSError, ValueError, IndexError):
+        total = idle = 0
+    stamp = now()
+    percent = None
+    with CPU_LOCK:
+        previous = CPU_SAMPLE
+        if total and previous:
+            delta_total = total - previous[1]
+            delta_idle = idle - previous[2]
+            if delta_total > 0:
+                percent = 100 * (1 - delta_idle / delta_total)
+        CPU_SAMPLE = (stamp, total, idle)
+    if percent is None:
+        try:
+            percent = min(100.0, os.getloadavg()[0] / cores * 100)
+        except OSError:
+            return None
+    return round(max(0.0, min(100.0, percent)), 1)
+
+
+def gpu_stats() -> list[dict]:
+    """NVIDIA metrics through nvidia-smi; empty when there is no GPU."""
+    global GPU_CACHE
+    stamp = now()
+    with GPU_LOCK:
+        if stamp - GPU_CACHE[0] < 5:
+            return GPU_CACHE[1]
+    output = _run_text(
+        [
+            "nvidia-smi",
+            "--query-gpu=index,name,utilization.gpu,memory.used,memory.total,"
+            "temperature.gpu",
+            "--format=csv,noheader,nounits",
+        ],
+        timeout=3,
+    )
+    cards: list[dict] = []
+    for line in (output or "").splitlines():
+        parts = [part.strip() for part in line.split(",")]
+        if len(parts) < 6:
+            continue
+        try:
+            cards.append(
+                {
+                    "index": int(parts[0]),
+                    "name": parts[1],
+                    "utilization": int(float(parts[2])),
+                    "memory_used": int(float(parts[3])) * 1024 * 1024,
+                    "memory_total": int(float(parts[4])) * 1024 * 1024,
+                    "temperature": int(float(parts[5])),
+                }
+            )
+        except ValueError:
+            continue
+    with GPU_LOCK:
+        GPU_CACHE = (stamp, cards)
+    return cards
+
+
 def system_stats() -> dict:
     stats = {"cores": os.cpu_count() or 1}
     try:
@@ -1396,6 +1489,13 @@ def system_stats() -> dict:
         stats["load"] = [round(value, 2) for value in load]
     except OSError:
         stats["load"] = [0, 0, 0]
+    usage = cpu_usage()
+    if usage is not None:
+        stats["cpu_percent"] = usage
+    try:
+        stats["uptime"] = int(float(Path("/proc/uptime").read_text().split()[0]))
+    except (OSError, ValueError, IndexError):
+        pass
     try:
         info = {}
         for line in Path("/proc/meminfo").read_text().splitlines():
@@ -1405,15 +1505,27 @@ def system_stats() -> dict:
         available = int(info.get("MemAvailable", "0 kB").split()[0]) * 1024
         stats["ram_total"] = total
         stats["ram_used"] = total - available
-        stats["ram_percent"] = round((total - available) / total * 100, 1) if total else 0
-    except (OSError, ValueError):
+        stats["ram_percent"] = (
+            round((total - available) / total * 100, 1) if total else 0
+        )
+        swap_total = int(info.get("SwapTotal", "0 kB").split()[0]) * 1024
+        swap_free = int(info.get("SwapFree", "0 kB").split()[0]) * 1024
+        stats["swap_total"] = swap_total
+        stats["swap_used"] = max(0, swap_total - swap_free)
+    except (OSError, ValueError, IndexError):
         pass
     try:
         usage = shutil.disk_usage(str(models_root()))
         stats["disk_total"] = usage.total
         stats["disk_free"] = usage.free
+        stats["disk_percent"] = (
+            round((usage.total - usage.free) / usage.total * 100, 1)
+            if usage.total
+            else 0
+        )
     except OSError:
         pass
+    stats["gpu"] = gpu_stats()
     return stats
 
 
@@ -1444,15 +1556,22 @@ def overview_payload() -> dict:
     }
 
 
-def log_tail(name: str, lines: int = 200) -> dict:
+def log_path(name: str) -> Path:
     paths = {
         "proxy": Path("~/.local/state/lm-chat/official-proxy.log").expanduser(),
         "engine": Path("~/.local/state/lm-chat/official-colibri.log").expanduser(),
         "control": STATE_DIR / "control.log",
+        "relay": Path("~/.local/state/lm-chat/relay-agent.log").expanduser(),
+        "panel": STATE_DIR / "control.log",
     }
     path = paths.get(name)
     if path is None:
         raise RuntimeError("Неизвестный лог")
+    return path
+
+
+def log_tail(name: str, lines: int = 200) -> dict:
+    path = log_path(name)
     lines = max(10, min(int(lines or 200), 2000))
     try:
         with path.open("rb") as handle:
@@ -1475,6 +1594,183 @@ def log_tail(name: str, lines: int = 200) -> dict:
             "error": str(exc),
             "lines": "",
         }
+
+
+SERVICE_LABELS = {
+    "proxy": "Прокси colibri",
+    "control": "Colibri Control",
+    "relay": "Агент relay",
+}
+
+
+def service_units() -> dict[str, str]:
+    return {
+        "proxy": str(CONFIG.get("proxy_service") or "lm-colibri-proxy.service"),
+        "control": str(
+            CONFIG.get("control_service") or "colibri-control.service"
+        ),
+        "relay": str(
+            CONFIG.get("relay_agent_service") or "lm-relay-agent.service"
+        ),
+    }
+
+
+def service_status(name: str) -> dict:
+    units = service_units()
+    unit = units.get(name)
+    if not unit:
+        raise RuntimeError("Неизвестная служба")
+    output = _run_text(
+        [
+            "systemctl",
+            "--user",
+            "show",
+            unit,
+            "--no-page",
+            "--property=LoadState,ActiveState,SubState,MainPID,"
+            "ExecMainStartTimestamp",
+        ],
+        timeout=5,
+    )
+    values: dict[str, str] = {}
+    for line in (output or "").splitlines():
+        key, _, value = line.partition("=")
+        if key:
+            values[key] = value
+    state = values.get("ActiveState") or "unknown"
+    return {
+        "name": name,
+        "label": SERVICE_LABELS.get(name, name),
+        "unit": unit,
+        "load": values.get("LoadState") or "unknown",
+        "state": state,
+        "sub": values.get("SubState") or "",
+        "pid": int(values["MainPID"]) if values.get("MainPID", "").isdigit() else 0,
+        "since": values.get("ExecMainStartTimestamp") or "",
+        "active": state == "active",
+    }
+
+
+def services_payload() -> dict:
+    services = []
+    for name in ("proxy", "control", "relay"):
+        try:
+            services.append(service_status(name))
+        except Exception as exc:  # noqa: BLE001 - one unit must not hide others
+            services.append(
+                {
+                    "name": name,
+                    "label": SERVICE_LABELS.get(name, name),
+                    "unit": service_units().get(name, ""),
+                    "state": "error",
+                    "sub": str(exc),
+                    "active": False,
+                    "pid": 0,
+                }
+            )
+    return {"ok": True, "services": services}
+
+
+def restart_service(name: str) -> dict:
+    unit = service_units().get(name)
+    if not unit:
+        raise RuntimeError("Неизвестная служба")
+    result = subprocess.run(
+        ["systemctl", "--user", "restart", unit],
+        capture_output=True,
+        text=True,
+        timeout=45,
+        check=False,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(
+            (result.stderr or result.stdout or "systemctl restart failed").strip()
+        )
+    return {"ok": True, "service": name, "unit": unit}
+
+
+def engine_payload() -> dict:
+    health = proxy_health()
+    models = proxy_models()
+    job = running_job()
+    loaded = []
+    for item in models.get("models", []):
+        if not isinstance(item, dict):
+            continue
+        if item.get("loaded_instances") or item.get("state") == "loaded":
+            loaded.append(
+                {
+                    "name": item.get("display_name")
+                    or item.get("key")
+                    or item.get("id")
+                    or "",
+                    "context": item.get("max_context_length")
+                    or item.get("context_length")
+                    or 0,
+                    "arch": item.get("architecture") or item.get("arch") or "",
+                }
+            )
+    return {
+        "ok": True,
+        "proxy": health,
+        "proxy_url": CONFIG["proxy_url"],
+        "models": models,
+        "loaded": loaded,
+        "job": job.as_dict() if job else None,
+        "thinking": str(CONFIG.get("thinking", "auto")),
+        "image_max_dimension": int(CONFIG.get("image_max_dimension", 512)),
+        "vision_max_tokens": int(CONFIG.get("vision_max_tokens", 0)),
+    }
+
+
+def safe_config() -> dict:
+    return {
+        "config_path": str(CONFIG_PATH),
+        "models_dir": str(models_root()),
+        "coli_bin": CONFIG["coli_bin"],
+        "proxy_url": CONFIG["proxy_url"],
+        "proxy_service": CONFIG["proxy_service"],
+        "control_service": CONFIG.get("control_service", ""),
+        "relay_agent_service": CONFIG.get("relay_agent_service", ""),
+        "image_max_dimension": int(CONFIG.get("image_max_dimension", 512)),
+        "vision_max_tokens": int(CONFIG.get("vision_max_tokens", 0)),
+        "thinking": str(CONFIG.get("thinking", "auto")),
+        "relay_panel": relay_config().get("panel_url", ""),
+        "relay_device": relay_config().get("device_id", ""),
+        "has_relay_password": bool(relay_config().get("password")),
+    }
+
+
+def config_export() -> dict:
+    return {
+        "ok": True,
+        "build": CONTROL_BUILD,
+        "exported_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "config": json.loads(json.dumps(CONFIG)),
+    }
+
+
+def config_restore(value: object) -> dict:
+    global CONFIG
+    if not isinstance(value, dict):
+        raise RuntimeError("Ожидается объект config")
+    unknown = sorted(set(value) - set(DEFAULT_CONFIG))
+    if unknown:
+        raise RuntimeError("Неизвестные ключи: " + ", ".join(unknown))
+    for key in ("auth", "relay"):
+        if key in value and not isinstance(value[key], dict):
+            raise RuntimeError(f"{key} должен быть объектом")
+    if "port" in value:
+        try:
+            port = int(value["port"])
+        except (TypeError, ValueError):
+            raise RuntimeError("port должен быть числом") from None
+        if not 1 <= port <= 65535:
+            raise RuntimeError("port вне диапазона 1..65535")
+    merged = deep_merge(CONFIG, value)
+    save_config(merged)
+    CONFIG = load_config()
+    return {"ok": True, "config": safe_config()}
 
 
 # --------------------------------------------------------------------------- #
@@ -1545,6 +1841,24 @@ class Handler(BaseHTTPRequestHandler):
         except BrokenPipeError:
             pass
 
+    def send_download(self, path: Path) -> None:
+        if not path.is_file():
+            return self.send_json(404, {"ok": False, "error": "Файл не найден"})
+        data = path.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header(
+            "Content-Disposition",
+            f'attachment; filename="{path.name or "log.txt"}"',
+        )
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        try:
+            self.wfile.write(data)
+        except BrokenPipeError:
+            pass
+
     def read_body(self) -> dict:
         length = int(self.headers.get("Content-Length") or 0)
         if length <= 0:
@@ -1599,6 +1913,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"ok": True, "catalog": catalog()})
             if path == "/api/relay":
                 return self.send_json(200, relay_snapshot(force=True))
+            if path == "/api/services":
+                return self.send_json(200, services_payload())
+            if path == "/api/engine":
+                return self.send_json(200, engine_payload())
             if path == "/api/jobs":
                 with JOBS_LOCK:
                     values = [job.as_dict() for job in JOBS.values()]
@@ -1620,21 +1938,13 @@ class Handler(BaseHTTPRequestHandler):
                 name = query.get("name", ["proxy"])[0]
                 lines = int(query.get("lines", ["200"])[0] or 200)
                 return self.send_json(200, log_tail(name, lines))
+            if path == "/api/logs/download":
+                name = query.get("name", ["proxy"])[0]
+                return self.send_download(log_path(name))
             if path == "/api/config":
-                safe = {
-                    "config_path": str(CONFIG_PATH),
-                    "models_dir": str(models_root()),
-                    "coli_bin": CONFIG["coli_bin"],
-                    "proxy_url": CONFIG["proxy_url"],
-                    "proxy_service": CONFIG["proxy_service"],
-                    "image_max_dimension": int(CONFIG.get("image_max_dimension", 512)),
-                    "vision_max_tokens": int(CONFIG.get("vision_max_tokens", 0)),
-                    "thinking": str(CONFIG.get("thinking", "auto")),
-                    "relay_panel": relay_config().get("panel_url", ""),
-                    "relay_device": relay_config().get("device_id", ""),
-                    "has_relay_password": bool(relay_config().get("password")),
-                }
-                return self.send_json(200, {"ok": True, "config": safe})
+                return self.send_json(200, {"ok": True, "config": safe_config()})
+            if path == "/api/config/backup":
+                return self.send_json(200, config_export())
             if path == "/api/health":
                 return self.send_json(
                     200, {"ok": True, "time": now(), "build": CONTROL_BUILD}
@@ -1735,6 +2045,11 @@ class Handler(BaseHTTPRequestHandler):
                 with RELAY_CACHE_LOCK:
                     RELAY_CACHE = None
                 return self.send_json(200, {"ok": True, "shares": clean})
+            if path == "/api/services/restart":
+                name = str(body.get("name") or "").strip()
+                return self.send_json(200, restart_service(name))
+            if path == "/api/config/restore":
+                return self.send_json(200, config_restore(body.get("config")))
             if path == "/api/open":
                 target = str(body.get("target") or "")
                 folders = {
@@ -1777,14 +2092,7 @@ class Handler(BaseHTTPRequestHandler):
                     },
                 )
             if path == "/api/proxy/restart":
-                result = systemctl("restart", CONFIG["proxy_service"])
-                return self.send_json(
-                    200,
-                    {
-                        "ok": result.returncode == 0,
-                        "error": (result.stderr or result.stdout).strip() or None,
-                    },
-                )
+                return self.send_json(200, restart_service("proxy"))
             return self.send_json(404, {"ok": False, "error": "not found"})
         except Exception as exc:  # noqa: BLE001
             return self.send_json(500, {"ok": False, "error": str(exc)})
