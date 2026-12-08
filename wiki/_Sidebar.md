@@ -19,6 +19,7 @@
 
 **Ссылки**
 
-- [Репозиторий](https://github.com/Lumen-Bridge/Lumen-Bridge-CB)
+- [Исходники приложения](https://github.com/Lumen-Bridge/Lumen-Bridge-App)
+- [Colibri и вики](https://github.com/Lumen-Bridge/Lumen-Bridge-CB)
 - [Плагин lm-computer](https://github.com/creator-mine/lm-computer/wiki)
 - [Releases](https://github.com/Lumen-Bridge/Lumen-Bridge-App/releases)

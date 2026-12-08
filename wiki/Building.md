@@ -1,5 +1,10 @@
 # Сборка и релиз
 
+Все команды ниже выполняются в репозитории
+[Lumen-Bridge-App](https://github.com/Lumen-Bridge/Lumen-Bridge-App) — там
+лежат исходники приложения. Этот репозиторий содержит Colibri Control, вики и
+мостик.
+
 ## Требования
 
 - Flutter 3.47+ (CI использует 3.47.2) и Dart из Flutter;
@@ -36,8 +41,8 @@ v2.5.0-FC1
 
 ```bash
 python3 tools/release_version.py bump \
-  --base 2.5.0 --type F --area C --number 2
-python3 tools/release_version.py check v2.5.0-FC2
+  --base 2.5.0 --type F --area B --number 2
+python3 tools/release_version.py check v2.5.0-FB2
 ```
 
 `bump` обновляет `pubspec.yaml`, `lib/app_version.dart`, `VERSION` и
@@ -45,16 +50,16 @@ python3 tools/release_version.py check v2.5.0-FC2
 
 ```bash
 git add -A
-git commit -m "Release v2.5.0-FC2"
-git tag v2.5.0-FC2
+git commit -m "Release v2.5.0-FB2"
+git tag v2.5.0-FB2
 git push origin main --tags
 ```
 
-Тег и команда `tools/release.sh <тег>` запускают workflow **Release** в
-[Lumen-Bridge-App](https://github.com/Lumen-Bridge/Lumen-Bridge-App). Он
-собирает APK, Windows-установщик, portable zip и Linux-архив, скачивает
+Тег и команда `tools/release.sh <тег>` запускают workflow **Release** в том же
+репозитории [Lumen-Bridge-App](https://github.com/Lumen-Bridge/Lumen-Bridge-App).
+Он собирает APK, Windows-установщик, portable zip и Linux-архив, скачивает
 официальный `lm-chat-universal.apk` из upstream, считает SHA-256 и публикует
-GitHub Release. Исходники и версия остаются в CB-репозитории.
+GitHub Release. Исходники и версия остаются в App-репозитории.
 
 Relay-бинарники собираются и публикуются отдельно в
 [Lumen-Bridge-Relay](https://github.com/Lumen-Bridge/Lumen-Bridge-Relay).

@@ -11,11 +11,12 @@
 `L` LM Computer/MCP, `B` Bridge. Подробнее — в
 [Updating](Updating.md).
 
-- Репозиторий: <https://github.com/Lumen-Bridge/Lumen-Bridge-CB>
+- Исходники приложения: <https://github.com/Lumen-Bridge/Lumen-Bridge-App>
+- Colibri Control и вики: <https://github.com/Lumen-Bridge/Lumen-Bridge-CB>
 - Релизы: <https://github.com/Lumen-Bridge/Lumen-Bridge-App/releases>
 - Relay: <https://github.com/Lumen-Bridge/Lumen-Bridge-Relay>
 - Плагин доступа модели к компьютеру: <https://github.com/creator-mine/lm-computer>
-- Полный список возможностей: [README](https://github.com/Lumen-Bridge/Lumen-Bridge-CB#readme)
+- Полный список возможностей: [README](https://github.com/Lumen-Bridge/Lumen-Bridge-App#readme)
 
 ## Быстрый старт
 
