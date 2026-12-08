@@ -192,6 +192,9 @@ class FileSecretStore implements SecretStore {
       } catch (_) {
         // chmod is best effort; the directory still belongs to the user.
       }
+    } else if (await file.exists()) {
+      // Windows does not replace an existing file with rename.
+      await file.delete();
     }
     await tmp.rename(file.path);
   }
