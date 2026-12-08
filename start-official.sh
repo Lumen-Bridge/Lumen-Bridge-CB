@@ -174,6 +174,16 @@ else
 fi
 printf '  логи:      %s | %s\n' "$PROXY_LOG" "$STATE_DIR/official-colibri.log"
 
+# Optional image settings from Colibri Control. The panel writes them to
+# ~/.config/colibri-control/config.json; 0 means "no limit".
+CONTROL_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/colibri-control/config.json"
+if [ -f "$CONTROL_CONFIG" ]; then
+  image_max="$(python3 -c 'import json,sys; print(int(json.load(open(sys.argv[1])).get("image_max_dimension", 512)))' "$CONTROL_CONFIG" 2>/dev/null || true)"
+  vision_tokens="$(python3 -c 'import json,sys; print(int(json.load(open(sys.argv[1])).get("vision_max_tokens", 0)))' "$CONTROL_CONFIG" 2>/dev/null || true)"
+  [ -n "$image_max" ] && export COLIBRI_PROXY_IMAGE_MAX="$image_max"
+  [ -n "$vision_tokens" ] && export COLIBRI_PROXY_VISION_MAX_TOKENS="$vision_tokens"
+fi
+
 info "Прокси работает в foreground; Ctrl+C остановит его и colibri."
 exec python3 "$ROOT/tools/colibri_lmstudio_proxy.py" "${proxy_args[@]}" \
   >>"$PROXY_LOG" 2>&1

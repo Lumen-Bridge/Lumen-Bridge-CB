@@ -90,7 +90,7 @@ def _model_has_vision(path: str, gguf: bool) -> bool:
 # colibri. 768 px keeps enough detail and cuts the prefill by an order of
 # magnitude. Set COLIBRI_PROXY_IMAGE_MAX=0 to disable.
 MAX_IMAGE_DIMENSION = int(os.environ.get("COLIBRI_PROXY_IMAGE_MAX", "512") or 0)
-VISION_MAX_TOKENS = int(os.environ.get("COLIBRI_PROXY_VISION_MAX_TOKENS", "1024") or 0)
+VISION_MAX_TOKENS = int(os.environ.get("COLIBRI_PROXY_VISION_MAX_TOKENS", "0") or 0)
 
 
 def _shrink_images(payload: dict) -> None:

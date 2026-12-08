@@ -22,9 +22,10 @@ the legacy `r`/`c`/`W` tags, so `2.5.0-FC1` is offered over `0.1.1-c3`.
 - The colibri proxy advertises `vision` / `input_modalities: [text, image]`
   for models that link an `mmproj` in `gguf.json`, so the app enables image
   attachments for LFM3-VL and other multimodal colibri models.
-- The colibri proxy shrinks attached photos to 512 px before forwarding them
-  (LFM3 vision prefill on CPU drops from ~2 minutes to ~20 seconds) and caps
-  vision answers at 1024 tokens when the request asks for more.
+- The colibri proxy shrinks attached photos before forwarding them (LFM3
+  vision prefill on CPU drops from ~2 minutes to ~20 seconds at 512 px).
+- Colibri Control exposes the image limit and an optional answer-token cap:
+  `0` px keeps the original resolution, `0` tokens means no cap.
 
 ## v2.5.0-FC2 — 2026-12-08
 
