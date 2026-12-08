@@ -59,17 +59,19 @@ updates and can only be installed manually.
 Android's network security config cannot express "cleartext only for RFC1918
 addresses", and the app must reach arbitrary LAN IPs over HTTP. The manifest
 therefore keeps cleartext enabled, while every network call validates the host
-in `lib/models.dart`: public HTTP endpoints are rejected and only HTTPS is
-allowed outside the local network. API keys and bridge tokens are never sent to
-a public cleartext host.
+in `lib/models.dart` of `Lumen-Bridge-App`: public HTTP endpoints are rejected
+and only HTTPS is allowed outside the local network. API keys and bridge tokens
+are never sent to a public cleartext host.
 
 ## CI checks
 
-Every push to the app repository runs gitleaks, CodeQL (Python), an OSV
-dependency scan and an SBOM job (SPDX). The relay repository runs its own Go
-tests and CodeQL. Pull requests also run dependency review with a high-severity
-threshold. Results are uploaded to the repository's **Security → Code scanning**
-tab where the integration supports SARIF.
+Every push to the application repository (`Lumen-Bridge-App`) runs Flutter
+tests, gitleaks, an OSV dependency scan and an SBOM job (SPDX). The CB
+repository runs the bridge self-tests, Python compilation, gitleaks and CodeQL
+for the Python tools. The relay repository runs its own Go tests and CodeQL.
+Pull requests also run dependency review with a high-severity threshold.
+Results are uploaded to the repository's **Security → Code scanning** tab where
+the integration supports SARIF.
 
 ## Local network
 
