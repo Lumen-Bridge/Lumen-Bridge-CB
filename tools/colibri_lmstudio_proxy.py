@@ -60,6 +60,27 @@ class ModelEntry:
     context: int
     gguf: bool = False
     actual_id: str | None = None
+    vision: bool = False
+
+
+def _model_has_vision(path: str, gguf: bool) -> bool:
+    """True when the model directory links a multimodal projector.
+
+    colibri reads the projector from `gguf.json` (`mmproj`) or from a
+    `mmproj.gguf` file next to the container. The proxy checks the metadata
+    so the model list can advertise vision before the engine is loaded.
+    """
+    model_dir = os.path.dirname(path) if gguf else path
+    mmproj = os.path.join(model_dir, "mmproj.gguf")
+    if os.path.isfile(mmproj):
+        return True
+    try:
+        with open(os.path.join(model_dir, "gguf.json"), "r", encoding="utf-8") as handle:
+            info = json.load(handle)
+    except (OSError, ValueError):
+        return False
+    link = info.get("mmproj") if isinstance(info, dict) else None
+    return bool(link) and os.path.isfile(str(link))
 
 
 def _read_context(path: str, default: int) -> int:
@@ -175,6 +196,7 @@ class ModelManager:
                     context=context,
                     gguf=gguf,
                     actual_id=previous_ids.get(path),
+                    vision=_model_has_vision(path, gguf),
                 )
             )
         models.sort(key=lambda item: item.display_name.lower())
@@ -752,7 +774,7 @@ class ProxyHandler(http.server.BaseHTTPRequestHandler):
                     "display_name": model.display_name,
                     "type": "llm",
                     "max_context_length": model.context,
-                    "capabilities": {"vision": False},
+                    "capabilities": {"vision": model.vision},
                     "loaded_instances": (
                         [{"id": f"{model.key}@colibri", "config": config}]
                         if loaded
@@ -779,8 +801,8 @@ class ProxyHandler(http.server.BaseHTTPRequestHandler):
                 "owned_by": "colibri",
                 "context_length": model.context,
                 "max_context_length": model.context,
-                "capabilities": ["chat"],
-                "input_modalities": ["text"],
+                "capabilities": ["chat"] + (["vision"] if model.vision else []),
+                "input_modalities": ["text"] + (["image"] if model.vision else []),
                 "loaded_instances": (
                     [
                         {
