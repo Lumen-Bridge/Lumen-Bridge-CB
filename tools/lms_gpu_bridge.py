@@ -172,8 +172,59 @@ def run_lms(args: list[str], timeout: int = 60) -> str:
         # or return an unbounded amount.
         output = output[:MAX_LMS_OUTPUT] + "\n[output truncated]"
     if proc.returncode != 0:
-        raise LmsError(output or f"lms завершился с кодом {proc.returncode}")
+        detail = concise_lms_error(output)
+        raise LmsError(detail or f"lms завершился с кодом {proc.returncode}")
     return output
+
+
+_ANSI_RE = re.compile(
+    r"\x1B(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1B\\)|[@-_])"
+)
+# Some log collectors drop the ESC byte but keep the CSI tail, e.g. "[?25l".
+_BARE_CSI_RE = re.compile(r"\[\??[0-9;]*[A-Za-z]")
+_PROGRESS_RE = re.compile(
+    r"^(?:Loading|Downloading|Unloading|Starting|Stopping)\b.*?\d+\s*%",
+    re.IGNORECASE,
+)
+_SPINNER_CHARS = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏|/-\\ \t"
+
+
+def sanitize_lms_output(text: str) -> str:
+    """Drops ANSI frames and progress spinners from `lms` output.
+
+    `lms load` renders an interactive progress bar even without a TTY. On
+    failure the whole frame history used to be returned as the error, so the
+    chat showed dozens of "Loading ... 69%" lines instead of the reason.
+    """
+    cleaned = _ANSI_RE.sub("", text)
+    cleaned = cleaned.replace("\r\n", "\n").replace("\r", "\n")
+    cleaned = _BARE_CSI_RE.sub("", cleaned)
+    lines: list[str] = []
+    for raw in cleaned.split("\n"):
+        line = raw.strip()
+        if not line:
+            continue
+        if not line.strip(_SPINNER_CHARS):
+            continue
+        if _PROGRESS_RE.match(line) and "%" in line:
+            continue
+        if lines and lines[-1] == line:
+            continue
+        lines.append(line)
+    return "\n".join(lines).strip()
+
+
+def concise_lms_error(text: str) -> str:
+    """Keeps one actionable line from a failed `lms` invocation."""
+    lines = [line for line in sanitize_lms_output(text).split("\n") if line]
+    for line in reversed(lines):
+        lower = line.lower()
+        if lower.startswith("error") or "exited before becoming healthy" in lower:
+            return line if len(line) <= 500 else line[:500] + "…"
+    if not lines:
+        return ""
+    last = lines[-1]
+    return last if len(last) <= 500 else last[:500] + "…"
 
 
 def lms_version() -> str:
@@ -393,6 +444,7 @@ def _upstream_error(status: int, body: str) -> str:
                 detail = str(parsed["message"])
     except json.JSONDecodeError:
         pass
+    detail = sanitize_lms_output(detail)
     if len(detail) > 300:
         detail = detail[:300] + "…"
     return f"LM Studio ответил {status}{': ' + detail if detail else ''}"
@@ -451,7 +503,8 @@ def _run_chat(job: ChatJob) -> None:
                     message = error.get("message") or error.get("code") or "ошибка"
                 else:
                     message = error
-                raise LmsError(str(message))
+                text = str(message)
+                raise LmsError(concise_lms_error(text) or text)
 
             usage = parsed.get("usage")
             if isinstance(usage, dict):
@@ -693,9 +746,11 @@ class Handler(BaseHTTPRequestHandler):
                 output = run_lms(with_host(unload_args(payload)), timeout=120)
                 self._send(HTTPStatus.OK, {"ok": True, "output": output})
             elif path == "/estimate":
-                output = run_lms(
-                    with_host(load_args(payload, estimate=True)),
-                    timeout=LOAD_TIMEOUT,
+                output = sanitize_lms_output(
+                    run_lms(
+                        with_host(load_args(payload, estimate=True)),
+                        timeout=LOAD_TIMEOUT,
+                    )
                 )
                 self._send(HTTPStatus.OK, {"ok": True, "output": output})
             elif path == "/chat":

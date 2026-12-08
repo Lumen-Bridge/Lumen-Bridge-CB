@@ -2225,6 +2225,26 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
           if (unloaded) {
             await _restorePreviousInstance(server, chat, previous);
           }
+          try {
+            final after = await _client.fetchModelsInfo(server);
+            _catalog.set(server.id, after);
+            final current = _findModel(after, chat.model);
+            if (current != null && current.isLoaded) {
+              // The engine reported a crash but a model instance is alive and
+              // the chat can continue. Do not turn a working answer into an
+              // error message.
+              _bridgeApplied[key] = signature;
+              placeholder.status = null;
+              placeholder.notice = L10n.t(
+                'Модель загружена после сбоя движка: параметры GPU могли '
+                'не примениться.',
+              );
+              notifyListeners();
+              return;
+            }
+          } catch (_) {
+            // Report the original load error below.
+          }
           rethrow;
         }
         _bridgeApplied[key] = signature;

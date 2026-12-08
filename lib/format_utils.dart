@@ -75,8 +75,34 @@ String formatGpuRatio(double? ratio) {
 }
 
 /// Removes ANSI escape sequences from CLI output before showing it in the UI.
-String stripAnsi(String text) =>
-    text.replaceAll(RegExp(r'\x1B\[[0-9;]*[A-Za-z]'), '');
+///
+/// Handles full CSI/OSC sequences and the bare `[?25l`-style tails that some
+/// log collectors leave after dropping the ESC byte.
+String stripAnsi(String text) => text
+    .replaceAll(RegExp(r'\x1B\][^\x07]*(\x07|\x1B\\)'), '')
+    .replaceAll(RegExp(r'\x1B\[[0-?]*[ -/]*[@-~]'), '')
+    .replaceAll(RegExp(r'\[\??[0-9;]*[A-Za-z]'), '');
+
+/// Cleans interactive `lms` output: ANSI frames, carriage-return redraws and
+/// "Loading … 69%" progress lines. Used for bridge errors and estimates.
+String sanitizeCliOutput(String text) {
+  final cleaned = stripAnsi(text)
+      .replaceAll('\r\n', '\n')
+      .replaceAll('\r', '\n');
+  final progress = RegExp(
+    r'^(Loading|Downloading|Unloading|Starting|Stopping)\b.*\d+\s*%',
+    caseSensitive: false,
+  );
+  final lines = <String>[];
+  for (final raw in cleaned.split('\n')) {
+    final line = raw.trim();
+    if (line.isEmpty) continue;
+    if (progress.hasMatch(line)) continue;
+    if (lines.isNotEmpty && lines.last == line) continue;
+    lines.add(line);
+  }
+  return lines.join('\n').trim();
+}
 
 /// Translates the English labels printed by `lms load --estimate-only`.
 ///

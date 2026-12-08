@@ -315,6 +315,8 @@ class L10n {
     'Укажите публичный ключ устройства': 'Set the device public key',
     'E2E включён всегда: relay не видит пути, заголовки и содержимое. Отключить шифрование нельзя.': 'E2E is always on: the relay cannot see paths, headers or content. Encryption cannot be disabled.',
     'Сервер принимает только E2E-запросы. Обновите агент на машине с LM Studio и привяжите сервер заново: без шифрования доступ закрыт.': 'The server accepts only E2E requests. Update the agent on the LM Studio machine and link the server again: unencrypted access is closed.',
+    'LM Studio не смогла загрузить модель: движок llama-server упал. Если ответ уже генерируется, это предупреждение можно игнорировать. Иначе уменьшите контекст, смените квант или перезапустите LM Studio.': 'LM Studio could not load the model: the llama-server engine crashed. If the answer is already streaming, ignore this warning. Otherwise reduce the context, switch to another quantization or restart LM Studio.',
+    'Модель загружена после сбоя движка: параметры GPU могли не примениться.': 'The model loaded after an engine crash: GPU settings may not have been applied.',
     'нет данных': 'no data',
     'онлайн': 'online',
     'офлайн': 'offline',

@@ -421,6 +421,30 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertIn("messages", payload["error"])
 
+    def test_sanitize_lms_output_drops_spinner_frames(self) -> None:
+        text = (
+            "\x1b[?25lLoading qwen3.5-9b 69% ⠴\r"
+            "\x1b[?25lLoading qwen3.5-9b 69% ⠦\r"
+            "[K [?25hError: Engine protocol runtime llama-server "
+            "for vpy27suzP6X6Yt95hWL3+u1z exited before becoming healthy. "
+            "exitCode=null, signal=SIGABRT\n"
+        )
+        cleaned = bridge.sanitize_lms_output(text)
+        self.assertNotIn("69%", cleaned)
+        self.assertNotIn("\x1b", cleaned)
+        self.assertNotIn("[?25", cleaned)
+        self.assertIn("exited before becoming healthy", cleaned)
+
+        message = bridge.concise_lms_error(text)
+        self.assertTrue(message.startswith("Error: Engine protocol"))
+        self.assertLessEqual(len(message), 500)
+
+    def test_sanitize_lms_output_keeps_plain_errors(self) -> None:
+        self.assertEqual(
+            bridge.sanitize_lms_output("Error: model not found\n"),
+            "Error: model not found",
+        )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

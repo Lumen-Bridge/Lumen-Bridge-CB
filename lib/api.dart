@@ -8,6 +8,7 @@ import 'api_exception.dart';
 import 'chat_chunks.dart';
 import 'colibri.dart';
 import 'e2e.dart';
+import 'format_utils.dart';
 import 'l10n.dart';
 import 'models.dart';
 import 'providers/anthropic_protocol.dart';
@@ -363,8 +364,10 @@ class LmClient {
       );
     }
     final error = decoded['error'];
-    if (error is String && error.trim().isNotEmpty) return error.trim();
-    var detail = _bodyText(response).trim();
+    if (error is String && error.trim().isNotEmpty) {
+      return bridgeErrorMessage(error);
+    }
+    var detail = sanitizeCliOutput(_bodyText(response));
     if (detail.length > 300) detail = '${detail.substring(0, 300)}…';
     return 'Ошибка мостика ${response.statusCode}'
         '${detail.isEmpty ? '' : ': $detail'}';
@@ -973,7 +976,7 @@ class LmClient {
 
         final error = decoded['error'];
         if (error is String && error.trim().isNotEmpty) {
-          throw ApiException(bridgeAuthHint(error.trim()));
+          throw ApiException(bridgeAuthHint(bridgeErrorMessage(error.trim())));
         }
 
         final usage = decoded['usage'];
@@ -1828,6 +1831,30 @@ String _httpError(int code, String body, {ServerProtocol? protocol}) {
 }
 
 const String _anthropicVersion = '2023-06-01';
+
+/// Turns raw `lms` output into one readable message. Older bridges returned the
+/// whole spinner history, so this also drops progress frames and keeps the
+/// engine error line.
+String bridgeErrorMessage(String message) {
+  final clean = sanitizeCliOutput(message);
+  final lower = clean.toLowerCase();
+  if (lower.contains('exited before becoming healthy') ||
+      lower.contains('sigabrt')) {
+    String? errorLine;
+    for (final line in clean.split('\n')) {
+      if (line.toLowerCase().contains('error')) errorLine = line;
+    }
+    final detail = errorLine == null ? '' : '\n\n$errorLine';
+    return L10n.t(
+          'LM Studio не смогла загрузить модель: движок llama-server упал. '
+          'Если ответ уже генерируется, это предупреждение можно игнорировать. '
+          'Иначе уменьшите контекст, смените квант или перезапустите LM Studio.',
+        ) +
+        detail;
+  }
+  if (clean.length > 500) return '${clean.substring(0, 500)}…';
+  return clean.isEmpty ? message : clean;
+}
 
 /// Adds an actionable hint when LM Studio rejects a bridge request because the
 /// bridge process runs without the LM Studio API token.
