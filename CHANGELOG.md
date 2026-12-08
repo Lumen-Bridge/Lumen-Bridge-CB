@@ -15,6 +15,26 @@ v2.5.0-FC1
 A newer base always wins. Inside one base the new type/area tags sort after
 the legacy `r`/`c`/`W` tags, so `2.5.0-FC1` is offered over `0.1.1-c3`.
 
+## v2.5.0-FC3 — 2026-12-08
+
+### Added
+
+- `colibri-control/` in the repository: local panel for models, relay, logs,
+  image settings and reasoning mode, with `install.sh`.
+- Image settings: maximum photo side in px (`0` = original) and optional
+  answer-token cap (`0` = no cap).
+- Reasoning mode for colibri: auto, on (`--think`) or off (`--no-think`).
+
+### Fixed
+
+- Attached images no longer flicker while reasoning text streams: decoded
+  bytes are cached per attachment instead of being rebuilt on every frame.
+
+### Changed
+
+- Releases no longer include Windows installers or portable archives. Windows
+  builds remain available through the manual script and workflow.
+
 ## Unreleased
 
 ### Added

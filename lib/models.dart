@@ -1730,6 +1730,10 @@ class ChatAttachment {
     this.name = '',
   });
 
+  static final Expando<Uint8List> _bytesCache = Expando<Uint8List>(
+    'ChatAttachment.bytes',
+  );
+
   final String id;
   final String mimeType;
 
@@ -1737,12 +1741,20 @@ class ChatAttachment {
   final String data;
   final String name;
 
+  /// Decoded lazily and cached per attachment instance. Without the cache a
+  /// rebuild (for example while reasoning tokens stream) creates a new byte
+  /// list every time, and `Image.memory` reloads the picture and flickers.
   Uint8List get bytes {
+    final cached = _bytesCache[this];
+    if (cached != null) return cached;
+    Uint8List value;
     try {
-      return base64Decode(data);
+      value = base64Decode(data);
     } catch (_) {
-      return Uint8List(0);
+      value = Uint8List(0);
     }
+    _bytesCache[this] = value;
+    return value;
   }
 
   String get dataUrl => 'data:$mimeType;base64,$data';

@@ -6,7 +6,7 @@
 - JDK 17+ и Android SDK (platform 36, build-tools 36) — для APK;
 - Visual Studio с рабочей нагрузкой «Разработка классических приложений на
   C++» и Windows 10 SDK — для EXE;
-- Inno Setup 6 — для установщика;
+- Inno Setup 6 — для локального Windows-установщика;
 - clang, cmake, ninja, GTK 3 и libsecret — для Linux.
 
 ```bash
@@ -51,9 +51,9 @@ git push origin main --tags
 ```
 
 Тег запускает workflow `.github/workflows/release.yml`: он собирает APK
-форка, Windows-установщик и Linux-архив, скачивает официальный
-`lm-chat-universal.apk` из upstream, считает SHA-256 и публикует GitHub
-Release.
+форка и Linux-архив, скачивает официальный `lm-chat-universal.apk` из
+upstream, считает SHA-256 и публикует GitHub Release. Windows-установщики в
+релизы не входят.
 
 ## Что попадает в релиз
 
@@ -61,7 +61,6 @@ Release.
 |---|---|
 | `lm-chat-fork-<версия>.apk` | сборка форка, подпись форка |
 | `lm-chat-universal.apk` | официальный APK upstream, без изменений |
-| `lm-chat-setup-<версия>.exe` | Windows-установщик форка |
 | `lm-chat-<версия>-linux-x64.tar.gz` | Linux-архив форка |
 | `SHA256SUMS`, `SHA256SUMS-fork`, `update.json` | контрольные суммы и манифест |
 
@@ -89,8 +88,8 @@ Windows — опционально:
 | `WINDOWS_PUBLISHER` | Subject сертификата |
 | `WINDOWS_SIGN_CERT` | SHA-1 thumbprint |
 
-Без Windows-секретов установщик собирается неподписанным; автообновление
-его отклонит.
+Windows-секреты нужны только для ручной сборки установщика; в релизы он не
+входит.
 
 Base64 для keystore:
 
@@ -113,13 +112,14 @@ flutter build apk --release --split-per-abi
 `versionCode`. Без этого split-сборки используют `1000 × ABI + build`, и
 universal-APK воспринимается как понижение версии.
 
-## Windows
+## Windows (вручную)
 
 ```powershell
 .\tools\build_windows_installer.ps1
 ```
 
-Результат: `dist/lm-chat-setup-<версия>.exe`.
+Результат: `dist/lm-chat-setup-<версия>.exe`. Установщик не публикуется в
+GitHub Releases.
 
 ## Linux
 

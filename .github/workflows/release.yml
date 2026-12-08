@@ -206,92 +206,6 @@ jobs:
           path: dist/lm-chat-fork-*.apk
           if-no-files-found: error
 
-  windows:
-    name: Windows installer
-    needs: [validate, test]
-    runs-on: windows-latest
-    env:
-      WINDOWS_SIGN_CERT: ${{ secrets.WINDOWS_SIGN_CERT }}
-      WINDOWS_PUBLISHER: ${{ secrets.WINDOWS_PUBLISHER }}
-      WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
-      WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.tag || github.ref }}
-
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-
-      - name: Enable Windows desktop
-        run: flutter config --enable-windows-desktop
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Prepare the signing certificate
-        shell: pwsh
-        run: |
-          $thumbprint = $env:WINDOWS_SIGN_CERT
-          $publisher = $env:WINDOWS_PUBLISHER
-          if ($env:WINDOWS_PFX_BASE64) {
-            $path = Join-Path $env:RUNNER_TEMP 'lm-chat-signing.pfx'
-            [IO.File]::WriteAllBytes(
-              $path,
-              [Convert]::FromBase64String($env:WINDOWS_PFX_BASE64)
-            )
-            $password = ConvertTo-SecureString `
-              $env:WINDOWS_PFX_PASSWORD -AsPlainText -Force
-            $cert = Import-PfxCertificate -FilePath $path `
-              -CertStoreLocation Cert:\CurrentUser\My -Password $password
-            $thumbprint = $cert.Thumbprint
-            if (-not $publisher) { $publisher = $cert.Subject }
-          }
-          if ($thumbprint) {
-            "LMCHAT_SIGN_CERT=$thumbprint" |
-              Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          }
-          if ($publisher) {
-            "LMCHAT_WINDOWS_PUBLISHER=$publisher" |
-              Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          }
-
-      - name: Install Inno Setup
-        run: choco install innosetup --no-progress -y
-
-      - name: Build the installer
-        shell: pwsh
-        run: ./tools/build_windows_installer.ps1
-
-      - name: Package the portable build
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
-          Compress-Archive `
-            -Path "build\windows\x64\runner\Release\*" `
-            -DestinationPath "dist\lm-chat-windows-x64.zip" `
-            -CompressionLevel Optimal -Force
-
-      - name: Check the installer signature
-        shell: pwsh
-        run: |
-          $installer = Get-ChildItem dist\lm-chat-setup-*.exe |
-            Select-Object -First 1
-          $signature = Get-AuthenticodeSignature $installer.FullName
-          if ($signature.Status -ne 'Valid') {
-            Write-Warning "Installer is $($signature.Status); auto-update will reject it."
-          }
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows
-          path: |
-            dist/lm-chat-setup-*.exe
-            dist/lm-chat-windows-x64.zip
-          if-no-files-found: error
-
   linux:
     name: Linux archive
     needs: [validate, test]
@@ -388,7 +302,7 @@ jobs:
 
   publish:
     name: Publish GitHub Release
-    needs: [validate, test, official-apk, fork-apk, windows, linux, relay]
+    needs: [validate, test, official-apk, fork-apk, linux, relay]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Colibri Control</title>
+<link rel="stylesheet" href="/style.css?v=4">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="logo"></span>
+      <div>
+        <strong>Colibri</strong>
+        <small>Control</small>
+      </div>
+    </div>
+    <nav class="nav">
+      <button class="nav-item active" data-view="overview"><span>◈</span>Обзор</button>
+      <button class="nav-item" data-view="models"><span>▦</span>Нейросети</button>
+      <button class="nav-item" data-view="relay"><span>⇄</span>Relay</button>
+      <button class="nav-item" data-view="logs"><span>≡</span>Логи</button>
+      <button class="nav-item" data-view="settings"><span>⚙</span>Настройки</button>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="dot" id="foot-dot"></div>
+      <span id="foot-status">Проверяю…</span>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="top">
+      <div>
+        <h1 id="page-title">Обзор</h1>
+        <p id="page-sub">Состояние colibri, моделей и relay</p>
+      </div>
+      <div class="top-actions">
+        <span class="muted" id="updated"></span>
+        <button class="button ghost" id="refresh">Обновить</button>
+      </div>
+    </header>
+
+    <section class="view active" id="view-overview">
+      <div class="cards" id="overview-cards"></div>
+      <div class="grid two">
+        <div class="card">
+          <div class="section-head"><h2>Модели</h2><a class="button small" href="#" data-goto="models">Все модели</a></div>
+          <div id="overview-models" class="list"></div>
+        </div>
+        <div class="card">
+          <div class="section-head"><h2>Relay</h2><a class="button small" href="#" data-goto="relay">Управление</a></div>
+          <div id="overview-relay" class="list"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="section-head"><h2>Быстрые действия</h2></div>
+        <div class="actions">
+          <button class="button" id="quick-restart">Перезапустить прокси</button>
+          <button class="button" id="quick-relay">Открыть панель relay</button>
+          <button class="button" id="quick-chat">Проверить прокси</button>
+          <button class="button" id="quick-refresh-models">Перечитать модели</button>
+        </div>
+      </div>
+      <div class="card job-card" id="overview-job" hidden>
+        <div class="section-head"><h2>Текущее задание</h2></div>
+        <div id="overview-job-body"></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-models">
+      <div class="cards" id="speed-cards"></div>
+
+      <div class="card job-card" id="job-card" hidden>
+        <div class="section-head">
+          <h2 id="job-title">Задание</h2>
+          <span class="pill" id="job-status">running</span>
+        </div>
+        <pre class="log" id="job-log"></pre>
+      </div>
+
+      <div class="card">
+        <div class="section-head">
+          <h2>Установленные модели</h2>
+          <div class="row">
+            <span class="muted" id="models-size"></span>
+            <button class="button small" id="models-refresh">Обновить</button>
+          </div>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Модель</th><th>Состояние</th><th>Размер</th><th>Контекст</th><th>Среднее, ток/с</th><th></th></tr></thead>
+          <tbody id="models-body"></tbody>
+        </table></div>
+        <p class="hint">«Выключить» убирает модель из списка для всех пользователей. Файлы остаются на диске, включение возвращает модель обратно. Скорость проверяется раз в 30 секунд; учитываются замеры выше 0.3 ток/с у всех моделей, включая выгруженные. У каждой модели своё окно на 100 замеров: новый замер вытесняет самый старый.</p>
+      </div>
+
+      <div class="card">
+        <div class="section-head"><h2>Установить из каталога colibri</h2><span class="muted" id="catalog-note"></span></div>
+        <div class="table-wrap catalog-wrap"><table>
+          <thead><tr><th>Модель</th><th>Размер</th><th>Память</th><th></th></tr></thead>
+          <tbody id="catalog-body"></tbody>
+        </table></div>
+      </div>
+
+      <div class="card">
+        <div class="section-head"><h2>Своя модель</h2></div>
+        <div class="grid two forms">
+          <form id="form-url" class="form">
+            <h3>Скачать GGUF по ссылке</h3>
+            <label>Имя модели<input name="name" placeholder="my-model" required pattern="[A-Za-z0-9._ -]{2,}"></label>
+            <label>Ссылка на .gguf<input name="url" placeholder="https://huggingface.co/…/model.gguf" required></label>
+            <button class="button primary" type="submit">Скачать и подключить</button>
+          </form>
+          <form id="form-path" class="form">
+            <h3>Импортировать файл с диска</h3>
+            <label>Имя модели<input name="name" placeholder="my-model" required pattern="[A-Za-z0-9._ -]{2,}"></label>
+            <label>Путь к .gguf<input name="path" placeholder="/home/shorkey/Downloads/model.gguf" required></label>
+            <button class="button" type="submit">Импортировать</button>
+          </form>
+        </div>
+        <p class="hint">После установки прокси перечитывает каталог сам. Если модель не появилась — нажмите «Перечитать модели».</p>
+      </div>
+    </section>
+
+    <section class="view" id="view-relay">
+      <div class="cards" id="relay-cards"></div>
+      <div class="grid two">
+        <div class="card">
+          <div class="section-head"><h2>Пользователи relay</h2><button class="button small" id="relay-refresh">Обновить</button></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Логин</th><th>Роль</th><th>Статус</th><th>Вход</th><th></th></tr></thead>
+            <tbody id="relay-users"></tbody>
+          </table></div>
+        </div>
+        <div class="card">
+          <div class="section-head"><h2>Новый пользователь</h2></div>
+          <form id="form-user" class="form">
+            <label>Логин<input name="username" required minlength="3" autocomplete="off"></label>
+            <label>Пароль <span class="muted">(пусто — сгенерировать)</span><input name="password" autocomplete="new-password" minlength="8"></label>
+            <label>Роль<select name="role"><option value="user">user</option><option value="admin">admin</option></select></label>
+            <label class="check"><input type="checkbox" name="share" checked> Дать доступ к серверу</label>
+            <button class="button primary" type="submit">Создать</button>
+          </form>
+        </div>
+      </div>
+      <div class="card">
+        <div class="section-head"><h2>Доступ к серверу</h2><span class="muted">Кто видит устройство в приложении</span></div>
+        <div id="relay-shares" class="checks"></div>
+        <div class="actions"><button class="button primary" id="shares-save">Сохранить доступ</button></div>
+        <p class="hint">Изменение применяется сразу через агент relay; остальные клиенты увидят его в течение нескольких секунд.</p>
+      </div>
+      <div class="card">
+        <div class="section-head"><h2>Устройство</h2></div>
+        <div id="relay-device" class="kv"></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-logs">
+      <div class="card">
+        <div class="section-head">
+          <h2>Логи</h2>
+          <div class="row">
+            <select id="log-select">
+              <option value="proxy">Прокси</option>
+              <option value="engine">Движок colibri</option>
+              <option value="control">Панель</option>
+            </select>
+            <button class="button small" id="log-refresh">Обновить</button>
+          </div>
+        </div>
+        <pre class="log tall" id="log-body"></pre>
+      </div>
+    </section>
+
+    <section class="view" id="view-settings">
+      <div class="card">
+        <div class="section-head"><h2>Пути и службы</h2></div>
+        <div id="settings-kv" class="kv"></div>
+        <div class="actions">
+          <button class="button" id="settings-restart">Перезапустить прокси</button>
+          <button class="button" id="settings-config">Открыть папку конфига</button>
+        </div>
+        <p class="hint">Настройки хранятся в <span class="mono" id="settings-path"></span>. Пароль панели relay лежит там же с правами 600.</p>
+      </div>
+      <div class="card">
+        <div class="section-head"><h2>Изображения</h2></div>
+        <div class="settings-form">
+          <label>Максимальный размер фото, px
+            <input id="image-max-dimension" type="number" min="0" max="8192" step="64" inputmode="numeric">
+          </label>
+          <p class="hint">0 — не уменьшать. 512 — быстро на CPU, 768–1024 — детальнее, но медленнее.</p>
+          <label>Лимит токенов ответа по фото
+            <input id="vision-max-tokens" type="number" min="0" max="131072" step="64" inputmode="numeric">
+          </label>
+          <p class="hint">0 — без ограничения. Ограничение можно включить вручную.</p>
+          <label>Режим размышления
+            <select id="thinking-mode">
+              <option value="auto">Авто (как у модели)</option>
+              <option value="on">Включён</option>
+              <option value="off">Выключен</option>
+            </select>
+          </label>
+          <p class="hint">Применяется при следующем запуске модели. Выключение ускоряет ответ и убирает блок размышлений.</p>
+          <div class="actions">
+            <button class="button" id="settings-save-images">Сохранить</button>
+          </div>
+          <p class="hint">После сохранения перезапустите прокси кнопкой выше.</p>
+        </div>
+      </div>
+      <div class="card">
+        <div class="section-head"><h2>Горячая клавиша</h2></div>
+        <p>Панель открывается по <strong>Super+Shift+D</strong>. <strong>Super+D</strong> по-прежнему запускает fuzzel. Сервер слушает только <span class="mono">127.0.0.1:8799</span>.</p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+<div class="modal" id="modal" hidden>
+  <div class="modal-card">
+    <h2 id="modal-title">Готово</h2>
+    <p class="muted" id="modal-sub"></p>
+    <pre class="secret" id="modal-secret"></pre>
+    <div class="actions">
+      <button class="button primary" id="modal-copy">Скопировать</button>
+      <button class="button" id="modal-close">Закрыть</button>
+    </div>
+  </div>
+</div>
+
+<script src="/app.js?v=4"></script>
+</body>
+</html>

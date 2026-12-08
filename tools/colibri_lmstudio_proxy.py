@@ -91,6 +91,7 @@ def _model_has_vision(path: str, gguf: bool) -> bool:
 # magnitude. Set COLIBRI_PROXY_IMAGE_MAX=0 to disable.
 MAX_IMAGE_DIMENSION = int(os.environ.get("COLIBRI_PROXY_IMAGE_MAX", "512") or 0)
 VISION_MAX_TOKENS = int(os.environ.get("COLIBRI_PROXY_VISION_MAX_TOKENS", "0") or 0)
+THINKING_MODE = os.environ.get("COLIBRI_PROXY_THINKING", "auto").strip().lower()
 
 
 def _shrink_images(payload: dict) -> None:
@@ -423,6 +424,10 @@ class ModelManager:
             "--ctx",
             str(target_context),
         ]
+        if THINKING_MODE == "on":
+            cmd.append("--think")
+        elif THINKING_MODE == "off":
+            cmd.append("--no-think")
         self.process = subprocess.Popen(
             cmd,
             stdout=log,

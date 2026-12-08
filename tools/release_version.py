@@ -73,7 +73,6 @@ AREA_LABEL = {
 ASSET_NAMES = {
     "android": re.compile(r"^lm-chat-universal\.apk$"),
     "fork": re.compile(r"^lm-chat-fork-.*\.apk$"),
-    "windows": re.compile(r"^lm-chat-setup-.*\.exe$"),
     "linux": re.compile(r"^lm-chat-.*linux-x64\.tar\.gz$"),
 }
 

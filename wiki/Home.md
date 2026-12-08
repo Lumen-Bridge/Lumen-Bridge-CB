@@ -20,7 +20,7 @@
 | Шаг | Что сделать |
 |---|---|
 | 1 | LM Studio: **Developer → Start Server** и **Serve on Local Network**. colibri: `coli serve --host 0.0.0.0 --port 8000 --api-key ...` |
-| 2 | Установить приложение: APK на Android, установщик на Windows или сборка для Linux — см. [Installation](https://github.com/creator-mine/lm-chat/wiki/Installation) |
+| 2 | Установить приложение: APK на Android или сборка для Linux и Windows из исходников — см. [Installation](https://github.com/creator-mine/lm-chat/wiki/Installation) |
 | 3 | Ввести адрес сервера: `http://192.168.1.50:1234` для LM Studio или `http://192.168.1.50:8000` для colibri — без `/v1` |
 | 4 | Если в LM Studio включена авторизация, вставить API-токен |
 | 5 | Нажать «Проверить подключение», выбрать модель и писать |

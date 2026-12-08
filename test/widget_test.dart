@@ -494,6 +494,13 @@ void main() {
     expect(restored.attachments.single.mimeType, 'image/png');
     expect(restored.attachments.single.bytes, [1, 2, 3, 4]);
     expect(
+      identical(
+        restored.attachments.single.bytes,
+        restored.attachments.single.bytes,
+      ),
+      isTrue,
+    );
+    expect(
       restored.attachments.single.dataUrl,
       startsWith('data:image/png;base64,'),
     );

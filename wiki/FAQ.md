@@ -17,7 +17,7 @@ git pull
 ## Как обновить приложение?
 
 Автоматически — плашка «Доступно обновление» (проверка не чаще раза в 6 часов).
-Вручную — скачать APK или установщик из [Releases](https://github.com/creator-mine/lm-chat/releases).
+Вручную — скачать APK из [Releases](https://github.com/creator-mine/lm-chat/releases).
 Полностью: [Updating](https://github.com/creator-mine/lm-chat/wiki/Updating).
 
 ## Почему модель загружается не на 100% GPU?

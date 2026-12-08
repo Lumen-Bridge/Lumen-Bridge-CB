@@ -182,6 +182,8 @@ if [ -f "$CONTROL_CONFIG" ]; then
   vision_tokens="$(python3 -c 'import json,sys; print(int(json.load(open(sys.argv[1])).get("vision_max_tokens", 0)))' "$CONTROL_CONFIG" 2>/dev/null || true)"
   [ -n "$image_max" ] && export COLIBRI_PROXY_IMAGE_MAX="$image_max"
   [ -n "$vision_tokens" ] && export COLIBRI_PROXY_VISION_MAX_TOKENS="$vision_tokens"
+  thinking="$(python3 -c 'import json,sys; print(str(json.load(open(sys.argv[1])).get("thinking", "auto")))' "$CONTROL_CONFIG" 2>/dev/null || true)"
+  [ -n "$thinking" ] && export COLIBRI_PROXY_THINKING="$thinking"
 fi
 
 info "Прокси работает в foreground; Ctrl+C остановит его и colibri."

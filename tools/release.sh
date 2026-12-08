@@ -3,7 +3,7 @@
 # Builds release artifacts locally and fills Github/release/<tag>/.
 #
 # Usage:
-#   tools/release.sh v2.5.0-FC1 [--android] [--linux] [--windows]
+#   tools/release.sh v2.5.0-FC1 [--android] [--linux]
 #
 # Android builds the signed fork APK and also downloads the official
 # lm-chat-universal.apk from creator-mine/lm-chat unchanged. Linux and Windows
@@ -20,19 +20,17 @@ case "${1:-}" in
 esac
 TAG="${1:-}"
 if [ -z "$TAG" ]; then
-  echo "usage: $0 <tag> [--android] [--linux] [--windows]" >&2
+  echo "usage: $0 <tag> [--android] [--linux]" >&2
   exit 2
 fi
 shift || true
 
 WANT_ANDROID=0
 WANT_LINUX=0
-WANT_WINDOWS=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --android) WANT_ANDROID=1 ;;
     --linux) WANT_LINUX=1 ;;
-    --windows) WANT_WINDOWS=1 ;;
     -h|--help)
       sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
@@ -42,12 +40,9 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-if [ "$WANT_ANDROID$WANT_LINUX$WANT_WINDOWS" = "000" ]; then
+if [ "$WANT_ANDROID$WANT_LINUX" = "00" ]; then
   WANT_ANDROID=1
-  case "$(uname -s)" in
-    MINGW*|MSYS*|CYGWIN*) WANT_WINDOWS=1 ;;
-    *) WANT_LINUX=1 ;;
-  esac
+  WANT_LINUX=1
 fi
 
 python3 "$ROOT/tools/release_version.py" validate "$TAG" >/dev/null
@@ -94,7 +89,7 @@ if [ "$WANT_ANDROID" = 1 ]; then
   curl -fsSL "$url" -o "$OUT/lm-chat-universal.apk"
 fi
 
-if [ "$WANT_LINUX" = 1 ] || [ "$WANT_WINDOWS" = 1 ]; then
+if [ "$WANT_LINUX" = 1 ]; then
   FLUTTER="${FLUTTER_BIN:-}"
   if [ -z "$FLUTTER" ]; then
     for candidate in \
@@ -125,21 +120,6 @@ if [ "$WANT_LINUX" = 1 ]; then
   rm -f "$OUT"/lm-chat-*-linux-x64.tar.gz
   tar -czf "$OUT/lm-chat-${VERSION}-linux-x64.tar.gz" \
     -C build/linux/x64/release/bundle .
-fi
-
-if [ "$WANT_WINDOWS" = 1 ]; then
-  case "$(uname -s)" in
-    MINGW*|MSYS*|CYGWIN*)
-      echo "Building the Windows installer…"
-      pwsh -NoProfile -File tools/build_windows_installer.ps1
-      rm -f "$OUT"/lm-chat-setup-*.exe
-      cp dist/lm-chat-setup-*.exe "$OUT/"
-      ;;
-    *)
-      echo "Windows builds must run on Windows." >&2
-      exit 1
-      ;;
-  esac
 fi
 
 python3 "$ROOT/tools/release_version.py" manifest "$TAG" \
