@@ -1,6 +1,0 @@
-# Copy to android/key.properties and fill in your own values.
-# Never commit key.properties or the keystore itself.
-storePassword=YOUR_STORE_PASSWORD
-keyPassword=YOUR_KEY_PASSWORD
-keyAlias=lm-chat
-storeFile=../keystore.jks
