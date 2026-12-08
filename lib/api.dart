@@ -1780,6 +1780,11 @@ String _httpError(int code, String body, {ServerProtocol? protocol}) {
   if (detail.length > 300) detail = '${detail.substring(0, 300)}…';
   final external = protocol != null && protocol.isExternal;
   switch (code) {
+    case 426:
+      return L10n.t(
+        'Сервер принимает только E2E-запросы. Обновите агент на машине с '
+        'LM Studio и привяжите сервер заново: без шифрования доступ закрыт.',
+      );
     case 401:
       if (protocol == ServerProtocol.anthropic) {
         return L10n.t(

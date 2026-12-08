@@ -83,7 +83,7 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
     _mode = existing == null || !existing.hasRelay
         ? ServerConnectionMode.local
         : existing.connectionMode;
-    _relayE2e = widget.server?.relayE2e ?? false;
+    _relayE2e = true;
     _relayPublicKey = TextEditingController(
       text: widget.server?.relayPublicKey ?? '',
     );
@@ -279,7 +279,7 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
     relayUrl: _external ? '' : _relayUrl.text.trim(),
     relayDevice: _external ? '' : _relayDevice.text.trim(),
     relayToken: _external ? '' : _relayToken.text.trim(),
-    relayE2e: _external ? false : _relayE2e,
+    relayE2e: _external ? false : true,
     relayPublicKey: _external ? '' : _relayPublicKey.text.trim(),
     relayAccountId: _external ? '' : (widget.server?.relayAccountId ?? ''),
     connectionMode: _external ? ServerConnectionMode.local : _mode,
@@ -361,7 +361,7 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
       });
       return;
     }
-    if (server.relayE2e) {
+    if (server.usesRelay) {
       if (server.relayPublicKey.trim().isEmpty) {
         setState(() {
           _testOk = false;
@@ -689,31 +689,45 @@ class _ServerEditDialogState extends State<ServerEditDialog> {
                       style: TextStyle(fontSize: 11.5, color: scheme.error),
                     ),
                   ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(L10n.t('Сквозное шифрование (E2E)')),
-                  subtitle: Text(
-                    L10n.t('Relay не видит пути, заголовки и содержимое.'),
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: scheme.onSurfaceVariant,
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerHighest.withValues(
+                      alpha: 0.35,
                     ),
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  value: _relayE2e,
-                  onChanged: (value) => setState(() => _relayE2e = value),
+                  child: Row(
+                    children: [
+                      Icon(Icons.lock_rounded, size: 18, color: scheme.primary),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          L10n.t(
+                            'E2E включён всегда: relay не видит пути, заголовки '
+                            'и содержимое. Отключить шифрование нельзя.',
+                          ),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                if (_relayE2e)
-                  TextField(
-                    controller: _relayPublicKey,
-                    autocorrect: false,
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      labelText: L10n.t('Публичный ключ устройства'),
-                      hintText: 'base64 или hex, 32 байта',
-                      helperText: _relayKeyHint,
-                      helperMaxLines: 3,
-                    ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _relayPublicKey,
+                  autocorrect: false,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    labelText: L10n.t('Публичный ключ устройства'),
+                    hintText: 'base64 или hex, 32 байта',
+                    helperText: _relayKeyHint,
+                    helperMaxLines: 3,
                   ),
+                ),
               ],
               const SizedBox(height: 16),
               if (!_colibri) ...[

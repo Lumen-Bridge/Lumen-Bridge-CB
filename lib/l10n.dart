@@ -313,6 +313,8 @@ class L10n {
         'Copy it from lm-relay-agent -print-identity.',
     'Отпечаток: {fp}': 'Fingerprint: {fp}',
     'Укажите публичный ключ устройства': 'Set the device public key',
+    'E2E включён всегда: relay не видит пути, заголовки и содержимое. Отключить шифрование нельзя.': 'E2E is always on: the relay cannot see paths, headers or content. Encryption cannot be disabled.',
+    'Сервер принимает только E2E-запросы. Обновите агент на машине с LM Studio и привяжите сервер заново: без шифрования доступ закрыт.': 'The server accepts only E2E requests. Update the agent on the LM Studio machine and link the server again: unencrypted access is closed.',
     'нет данных': 'no data',
     'онлайн': 'online',
     'офлайн': 'offline',

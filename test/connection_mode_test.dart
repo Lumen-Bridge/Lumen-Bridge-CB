@@ -23,6 +23,20 @@ ServerConfig _server({
 );
 
 void main() {
+  test('relay profiles always use E2E after migration', () {
+    final server = ServerConfig.fromJson({
+      'id': 'c',
+      'name': 'C',
+      'relayUrl': 'https://relay.example.com',
+      'relayDevice': 'home-pc',
+      'relayE2e': false,
+      'relayPublicKey': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    });
+
+    expect(server.relayE2e, isTrue);
+    expect(server.hasRelayE2e, isTrue);
+  });
+
   test('old profiles without a mode become mixed when relay is present', () {
     final withRelay = ServerConfig.fromJson({
       'id': 'a',

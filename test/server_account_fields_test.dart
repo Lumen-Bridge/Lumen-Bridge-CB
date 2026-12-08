@@ -60,7 +60,7 @@ void main() {
     expect(find.text('Адрес relay'), findsNothing);
     expect(find.text('ID устройства'), findsNothing);
     expect(find.text('Токен relay'), findsNothing);
-    expect(find.text('Сквозное шифрование (E2E)'), findsNothing);
+    expect(find.textContaining('E2E включён всегда'), findsNothing);
     expect(find.text('admin'), findsOneWidget);
     expect(find.text('home-pc'), findsOneWidget);
     expect(find.textContaining('обновляются автоматически'), findsOneWidget);
@@ -107,6 +107,7 @@ void main() {
     expect(find.text('Адрес relay'), findsOneWidget);
     expect(find.text('ID устройства'), findsOneWidget);
     expect(find.text('Токен relay'), findsOneWidget);
-    expect(find.text('Сквозное шифрование (E2E)'), findsOneWidget);
+    expect(find.textContaining('E2E включён всегда'), findsOneWidget);
+    expect(find.text('Публичный ключ устройства'), findsOneWidget);
   });
 }
