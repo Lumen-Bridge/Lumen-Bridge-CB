@@ -5,3 +5,13 @@ __pycache__/
 .vscode/
 *.log
 Github/
+
+# Local leftovers from the application repository; the app source now lives
+# in Lumen-Bridge-App.
+/android/
+/build/
+/linux/
+/windows/
+/.dart_tool/
+/.flutter-plugins-dependencies
+*.iml
