@@ -590,7 +590,8 @@ function renderRelay() {
     <div class="card stat ${data.ok ? 'ok' : 'err'}">
       <span class="label">Панель</span>
       <span class="value">${data.ok ? 'подключена' : 'ошибка'}</span>
-      <span class="sub">${esc(data.ok ? data.panel_url : data.error || '')}</span>
+      <span class="sub mono">${esc(data.panel_url || '')}</span>
+      ${data.ok ? '' : `<span class="sub">${esc(data.error || '')}</span>`}
     </div>
     <div class="card stat ${online ? 'ok' : 'err'}">
       <span class="label">Устройство</span>
@@ -652,11 +653,27 @@ function renderRelay() {
 }
 
 async function loadRelay() {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
   try {
-    state.relay = await api('/api/relay');
+    state.relay = await api('/api/relay', { signal: controller.signal });
     renderRelay();
   } catch (error) {
-    toast(error.message, 'err');
+    // Keep the configured address visible even when the panel is unreachable:
+    // the overview already knows it, and an empty state must not look like
+    // "the relay address is not set".
+    const fallback = state.overview?.relay || {};
+    state.relay = {
+      ...fallback,
+      ok: false,
+      error: error.name === 'AbortError'
+        ? 'Панель relay не ответила за 12 секунд'
+        : error.message,
+    };
+    renderRelay();
+    toast(state.relay.error, 'err');
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -813,7 +830,8 @@ $('#quick-refresh-models').addEventListener('click', async () => {
   } catch (error) { toast(error.message, 'err'); }
 });
 $('#quick-relay').addEventListener('click', () => {
-  if (state.relay?.panel_url) window.open(state.relay.panel_url, '_blank', 'noopener');
+  const url = state.relay?.panel_url || state.overview?.relay?.panel_url;
+  if (url) window.open(url, '_blank', 'noopener');
   else toast('Адрес панели не задан', 'err');
 });
 $('#quick-chat').addEventListener('click', () => {

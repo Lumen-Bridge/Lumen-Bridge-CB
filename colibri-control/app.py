@@ -39,7 +39,7 @@ CONFIG_PATH = Path(
 LOG_DIR = STATE_DIR / "jobs"
 TRASH_DIR = STATE_DIR / "trash"
 
-CONTROL_BUILD = "2026-12-08-1"
+CONTROL_BUILD = "2026-12-11-1"
 
 DEFAULT_CONFIG = {
     "host": "127.0.0.1",
@@ -1057,7 +1057,7 @@ class PanelClient:
         self,
         path: str,
         data: dict | None = None,
-        timeout: float = 20.0,
+        timeout: float = 6.0,
         allow_redirect: bool = True,
     ) -> tuple[int, str, str]:
         url = self.base + path
@@ -1350,13 +1350,16 @@ def set_relay_shares(users: list[str]) -> list[str]:
     return clean
 
 
-def relay_snapshot(force: bool = False) -> dict:
+def relay_snapshot(force: bool = False, probe: bool = True) -> dict:
+    """Returns the relay summary.
+
+    `probe=False` never opens a socket: the overview must stay usable when the
+    relay panel is unreachable, which is exactly when its address looks
+    "missing" in the UI. `/api/relay` still probes, with a short timeout.
+    """
     global RELAY_CACHE
-    with RELAY_CACHE_LOCK:
-        if not force and RELAY_CACHE and now() - RELAY_CACHE[0] < 15:
-            return RELAY_CACHE[1]
     relay = relay_config()
-    result = {
+    baseline = {
         "ok": False,
         "configured": bool(relay.get("panel_url") and relay.get("password")),
         "panel_url": relay.get("panel_url", ""),
@@ -1366,6 +1369,23 @@ def relay_snapshot(force: bool = False) -> dict:
         "shares": relay_shares(),
         "error": None,
     }
+    with RELAY_CACHE_LOCK:
+        cached = RELAY_CACHE[1] if RELAY_CACHE else None
+        cached_at = RELAY_CACHE[0] if RELAY_CACHE else 0
+    if not probe:
+        if cached is None:
+            baseline["error"] = "Панель relay ещё не проверена"
+            return baseline
+        result = dict(cached)
+        # The local share list and the configured address are authoritative.
+        result["panel_url"] = baseline["panel_url"]
+        result["device_id"] = baseline["device_id"]
+        result["configured"] = baseline["configured"]
+        result["shares"] = baseline["shares"]
+        return result
+    if not force and cached is not None and now() - cached_at < 15:
+        return cached
+    result = baseline
     try:
         client = panel()
         users = client.users()
@@ -1533,7 +1553,7 @@ def overview_payload() -> dict:
     health = proxy_health()
     models = models_payload(with_catalog=False)
     installed = models["installed"]
-    relay = relay_snapshot()
+    relay = relay_snapshot(probe=False)
     job = running_job()
     return {
         "ok": True,
